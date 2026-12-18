@@ -2,7 +2,7 @@
 
 ## Current phase
 
-R2 — Local authorization gate passed. Rith confirmed GPT-6.3 Astra, Medium, for R2 and GPT-6.2 Sol, Medium, for R0 and R1. The API remains a draft pending MNSS and RVVK review.
+R4 — Local database gate passed. Rith confirmed GPT-6.3 Astra, Medium, for R2 and R4, and GPT-6.2 Sol, Medium, for R0 and R1. The API remains a draft pending MNSS and RVVK review.
 
 ## Decisions
 
@@ -55,13 +55,20 @@ Unverified: live Cognito sign-in, gateway JWT enforcement and gateway responses,
 - SAM CLI 1.150.0 is at `D:/tools_for_aws/sam-cli-1.150.0/PFiles64/Amazon/AWSSAMCLI/bin/sam.cmd`. The MSI matched the published SHA-256 and was unpacked with `msiexec.exe /a`. Running that launcher with `--version` and telemetry disabled reported `SAM CLI, version 1.150.0`.
 - No cloud commands, credential configuration, global PATH changes, Docker changes or admin elevation.
 
-## Open decisions and phase handoff
+## R4 verification on 2026-12-18
 
-- R4: Review table access patterns, idempotency retention and seed permissions.
-- R5: Decide how coordinators handle abandoned reservations and demand reductions before pickup.
-- R6: Confirm the planner interface, how MNSS receives suggestions and the minimum audit evidence.
-- R3: Confirm account, region, credits and permissions. Get written approval before the cloud change-set preview and deployment.
+Rith approved the composite-key design, bounded transactions, seven-day expiry, private R3 user mapping, local seed and immutable events for all eight writes. README.md documents the membership-only directory and event partitions.
+
+- Local `D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q backend/tests -s --tb=short` reported `116 passed in 16.18s`. DynamoDB Local reported 3.3.1, in memory, port 64904. Command tests printed `scripts.setup_local_db Local demo table ready`, `scripts.seed_demo created`, then `scripts.seed_demo preserved`. A separate test changed stock before reseeding and verified preservation.
+- Database tests exercised conditional rollback and 409, a missing table returning a safe 503, concurrent independent reservations, same-key replay, authenticated replay after state changes, expiry, receipts, events and active links. These are test-only write sets. Authorized API calls still reach 501 stubs.
+- Local `sam build --template-file template.yaml --no-cached` returned Build Succeeded. `sam validate --lint --template-file template.yaml` returned valid SAM Template. The package check printed `PASS: nine protected SAM events, nine packaged modules, missing claims return 401`.
+- Initial regression failure from a test double missing TableName was fixed. The Java launcher left three child servers running. All were stopped and the fixture now launches the JVM directly. No Java processes remained after the final run. Java 25 emitted a native-access warning.
+- UNVERIFIED: native TransactionConflict reproduction (retry and exhaustion tested with injected reasons), physical TTL cleanup, API-level races, deployed IAM, Cognito, live AWS and browser behavior.
 
 ## Branch and next step
 
-All work is local on `rith`. Commit `ca80e0f` contains R2 authorization and handler tests. After R4 model confirmation, present keys, indexes and role-specific access patterns to Rith for approval before coding the DynamoDB model.
+R4 commits on `rith` include `3b0bcbc` (storage) and `bfb2b40` (seed and tests). Await R5 model confirmation.
+
+- R5: Start with board, bundle registration and request creation. Freeze the draft with MNSS and RVVK before claim logic. Resolve board visibility, response fields, units, IDs, versions, retries, conflicts, zero targets and review flags. Confirm abandoned reservations. Interim pickup rule is 409 while needsReview is true.
+- R6: Confirm planner stops, partial delivery history, shortages, suggestion delivery and versions for removed requests in the planner snapshot. Use strongly read removed-request versions as transaction conditions. Decide pre-pickup demand reduction. Option B keeps reservations under review and blocks pickup until resolved.
+- R3: Confirm account, region, credits and permissions. Obtain written approval before a cloud preview or deployment.
