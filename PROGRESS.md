@@ -2,7 +2,7 @@
 
 ## Current phase
 
-R1 — Local scaffold and SAM gate passed. Rith confirmed GPT-6.2 Sol, Medium, for R0 and R1. The reconstructed API remains a draft pending MNSS and RVVK review.
+R2 — Local authorization gate passed. Rith confirmed GPT-6.3 Astra, Medium, for R2 and GPT-6.2 Sol, Medium, for R0 and R1. The API remains a draft pending MNSS and RVVK review.
 
 ## Decisions
 
@@ -36,6 +36,15 @@ The draft fixes the nine method/path pairs and JSON error fields `code` and `mes
 
 Unverified: live Cognito sign-in, gateway JWT enforcement and gateway responses, business authorization and browser CORS, IAM behavior on AWS, and all application inventory transactions. The Lambda role permits logging to its own seven-day log group. DynamoDB permissions and the table key design are pending R4.
 
+## R2 verification on 2026-12-18
+
+- Rith approved identity from verified access-token claims, one recognized Cognito group matching an active server record, and record-based shelter membership. Authorization runs before all nine stubs. The handler checks assignment ownership and looks up receipt destinations through stored stops and requests.
+- Current record assumptions for R4 review are `pk`, `USER#<sub>` with Boolean `active`, `role` and a `shelterIds` list, `REQUEST#<id>` with `shelterId`, and `ASSIGNMENT#<id>` with `volunteerId` and `stops[].requestId`. The execution role can read only these key prefixes using GetItem. Later writes must recheck mutable authorization and resource state in their transactions.
+- Local `D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q backend/tests` returned 96 passed in 0.46s with simulated gateway claims and an in-memory table double. Coverage includes the role matrix, claim formats, identity spoofing, ownership, and redaction on failure.
+- Local `sam build --template-file template.yaml --no-cached` returned Build Succeeded. The package uses runtime boto3. Local `sam validate --lint --template-file template.yaml` returned valid SAM Template. The artifact contained nine application modules, matched all nine JWT-protected routes, and returned 401 without claims.
+- Open for MNSS confirmation: public SRP login, access tokens with one-hour lifetime, default refresh lifetime, localhost port 5173 and the eventual exact Amplify origin. RVVK's planner interface remains deferred.
+- UNVERIFIED until R3: live Cognito login and group representation, gateway client_id matching, IAM and browser preflight. No live commands or test-user creation. Board filtering and inventory operations remain stubs.
+
 ## Local toolchain
 
 - Existing MSYS2 Python 3.12.12 at `C:/msys64/ucrt64/bin/python3.12.exe`. The external WarmRoute environment is under `D:/tools_for_aws/venvs/warmroute` and uses `bin/python.exe`.
@@ -48,7 +57,6 @@ Unverified: live Cognito sign-in, gateway JWT enforcement and gateway responses,
 
 ## Open decisions and phase handoff
 
-- R2: Decide which source is authoritative for roles and user-to-shelter membership, how Cognito login works for MNSS, and which frontend origins are allowed. Add local authorization tests.
 - R4: Review table access patterns, idempotency retention and seed permissions.
 - R5: Decide how coordinators handle abandoned reservations and demand reductions before pickup.
 - R6: Confirm the planner interface, how MNSS receives suggestions and the minimum audit evidence.
@@ -56,4 +64,4 @@ Unverified: live Cognito sign-in, gateway JWT enforcement and gateway responses,
 
 ## Branch and next step
 
-All work is local on `rith`. Commit `026490d` contains the R1 handler and tests. After Rith confirms the R2 model and the authorization data decision, implement and test trusted access-token claims, roles and ownership. The team contract review remains open.
+All work is local on `rith`. Commit `ca80e0f` contains R2 authorization and handler tests. After R4 model confirmation, present keys, indexes and role-specific access patterns to Rith for approval before coding the DynamoDB model.

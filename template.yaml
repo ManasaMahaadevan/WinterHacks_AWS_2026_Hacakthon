@@ -1,12 +1,24 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: WarmRoute R1 backend and HTTP API scaffold.
+Description: WarmRoute protected HTTP API and backend scaffold.
 
 Resources:
   WarmRouteApi:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: '$default'
+      CorsConfiguration:
+        AllowOrigins:
+          - http://localhost:5173
+          # R3: Add the exact approved Amplify HTTPS origin here.
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+          - Idempotency-Key
+        AllowMethods:
+          - GET
+          - POST
+          - PATCH
       Auth:
         DefaultAuthorizer: CognitoJwt
         Authorizers:
@@ -14,6 +26,7 @@ Resources:
             IdentitySource: '$request.header.Authorization'
             JwtConfiguration:
               issuer: !GetAtt WarmRouteUserPool.ProviderURL
+              # Verify access-token client_id matching on the live gateway in R3.
               audience:
                 - !Ref WarmRouteAppClient
 
@@ -113,7 +126,21 @@ Resources:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
       Policies:
-        # The R1 stubs require no DynamoDB actions.
+        - PolicyName: ReadAuthorizationRecords
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: dynamodb:GetItem
+                Resource: !GetAtt WarmRouteTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys:
+                      - 'USER#*'
+                      - 'REQUEST#*'
+                      - 'ASSIGNMENT#*'
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
         - PolicyName: WriteWarmRouteFunctionLogs
           PolicyDocument:
             Version: '2012-10-17'
@@ -147,6 +174,9 @@ Resources:
     Properties:
       UserPoolId: !Ref WarmRouteUserPool
       GenerateSecret: false
+      AccessTokenValidity: 1
+      TokenValidityUnits:
+        AccessToken: hours
       PreventUserExistenceErrors: ENABLED
       ExplicitAuthFlows:
         - ALLOW_USER_SRP_AUTH

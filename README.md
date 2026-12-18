@@ -16,6 +16,10 @@ The MSYS2 Python used here puts the executable in `bin`. Standard Windows Python
 
 ## Local SAM scaffold
 
-Run `sam build --template-file template.yaml --no-cached` and `sam validate --lint --template-file template.yaml` using the local SAM CLI. The build packages `backend/app/` only. The scaffold uses the Python standard library, and `backend/requirements.txt` is the separate local development lockfile.
+Run `sam build --template-file template.yaml --no-cached` and `sam validate --lint --template-file template.yaml` using the local SAM CLI. The build packages `backend/app/` only. Authorization uses the Lambda runtime's boto3. Local dependencies are pinned in `backend/requirements.txt`.
 
-The nine draft routes return a JSON `501` stub response. The `404` and `405` tests invoke Lambda directly. API Gateway can reject an unmatched request before it invokes Lambda. The Cognito JWT authorizer is defined in the template. Access-token enforcement, role and shelter checks, and agreed browser origins are R2 work.
+## Authorization
+
+Use the public Cognito client with SRP and send the access token in the Authorization header. The template allows browser requests from `http://localhost:5173`. The Amplify origin needs confirmation in R3.
+
+Lambda reads the subject, token use and group from the gateway's verified claims. A missing or invalid access-token identity returns 401. Exactly one recognized group must match the role of the active user record. Role, volunteer or shelter-scope denials return 403. Authorized requests reach a 501 stub until business operations are implemented. The local tests simulate claims and table reads. Live login and gateway behavior require R3 verification.
