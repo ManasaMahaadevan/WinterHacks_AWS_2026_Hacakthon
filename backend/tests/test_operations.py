@@ -62,3 +62,38 @@ def test_board(demo):
     assert [r["shelterId"] for r in shelter["requests"]] == ["A"]
     assert not shelter["bundles"]
     assert call(demo, "demo-v1", "/board")["assignments"] == []
+
+
+def test_donation(demo):
+    args = ("demo-coordinator", "/bundles")
+    body = {"pointId": "C1", "item": "jacket", "quantity": 7}
+    row = call(demo, *args, body, "register")
+    assert row == {**body, "id": row["id"], "status": "available", "version": 1}
+    before = snapshot(demo)
+    assert call(demo, *args, body, "register") == row
+    assert snapshot(demo) == before
+    assert len(list(demo.query("EVENT#BUNDLE#" + row["id"]))) == 1
+    for invalid in (False, 0, -1, 1.2, "5"):
+        call(demo, *args, dict(body, quantity=invalid), status=400)
+    call(demo, *args, dict(body, pointId="missing"), status=404)
+    call(demo, *args, dict(body, pointId="A"), status=400)
+    call(demo, *args, body, "", status=400)
+    point = demo.get("PLACE#C1")
+    demo.transact([db.put(revised(point, 1, active=False), point)])
+    call(demo, *args, body, status=400)
+
+
+def test_request(demo):
+    args = ("demo-manager-A", "/requests")
+    body = {"shelterId": "A", "item": "jacket", "target": 9, "urgency": "critical"}
+    row = call(demo, *args, body, "register")
+    assert row == {**body, "id": row["id"], "allocated": 0, "delivered": 0, "version": 1}
+    assert row in call(demo, "demo-manager-A", "/board")["requests"]
+    assert len(list(demo.query("EVENT#REQUEST#" + row["id"]))) == 1
+    call(demo, *args, dict(body, target=0), status=400)
+    call(demo, *args, dict(body, urgency="bad"), status=400)
+    call(demo, *args, dict(body, shelterId="B"), status=403)
+    directory = demo.get(db.DIRECTORY)
+    full = revised(directory, 2, requestIds=[str(i) for i in range(75)])
+    demo.transact([db.put(full, directory)])
+    call(demo, *args, body, status=409)

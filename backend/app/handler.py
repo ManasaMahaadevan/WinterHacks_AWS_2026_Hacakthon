@@ -4,9 +4,9 @@ import json
 import re
 
 if __package__:
-    from . import api, auth, database
+    from . import api, auth, database, donations
 else:
-    import api, auth, database  # SAM packages backend/app as the Lambda root.
+    import api, auth, database, donations  # SAM packages backend/app as the Lambda root.
 
 
 ROUTES = (
@@ -35,6 +35,30 @@ def success(body):
             "body": json.dumps(body)}
 
 
+def unique_fields(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError
+    return dict(pairs)
+
+
+def write(event, context, action, resource_id):
+    headers = event.get("headers") or {}
+    keys = [v for k, v in headers.items() if k.lower() == "idempotency-key"]
+    if len(keys) != 1 or not isinstance(keys[0], str) or not keys[0].strip():
+        raise ValueError
+    raw = event.get("body")
+    if not isinstance(raw, str):
+        raise ValueError
+    payload = api.parse_fields(action, json.loads(raw, object_pairs_hook=unique_fields))
+    store = database.default_store()
+
+    def prepare(user):
+        return donations.register(store, user, action, payload)
+
+    _, body = store.execute_once(context, action, resource_id or "collection", keys[0], payload, prepare)
+    return success(body)
+
+
 def handler(event, _context):
     context = event.get("requestContext") if isinstance(event, dict) else None
     http = context.get("http") if isinstance(context, dict) else None
@@ -54,6 +78,12 @@ def handler(event, _context):
             user = auth.authorize(context, action, resource_id, event.get("body"))
             if action == "board":
                 return success(api.board(database.default_store(), user))
+            if action in api.INPUTS:
+                return write(event, context, action, resource_id)
+        except database.Missing:
+            return error_response(404, "not_found", "Resource not found.")
+        except database.Conflict:
+            return error_response(409, "conflict", database.Conflict.message)
         except database.Capacity:
             return error_response(409, "capacity", "Board limit reached. Refresh and contact a coordinator.")
         except auth.Unauthenticated:
@@ -61,8 +91,8 @@ def handler(event, _context):
         except auth.Forbidden:
             return error_response(403, "forbidden", "Permission denied.")
         except ValueError:
-            return error_response(400, "invalid_request", "Expected a JSON object.")
+            return error_response(400, "invalid_request", "Check input fields and Idempotency-Key.")
         except Exception:
-            return error_response(503, "unavailable", "Authorization temporarily unavailable.")
+            return error_response(503, "unavailable", database.Unavailable.message)
         return error_response(501, "not_implemented", "This operation is not implemented yet.")
     return error_response(404, "not_found", "The requested route was not found.")

@@ -25,6 +25,10 @@ EVENT_OWNER = {
 }
 
 
+class Missing(Exception):
+    pass
+
+
 class Capacity(ValueError):
     pass
 
@@ -201,6 +205,12 @@ class Store:
         except (ClientError, BotoCoreError):
             raise Unavailable(Unavailable.message) from None
         return decode(response["Item"]) if "Item" in response else None
+
+    def required(self, pk, sk="META"):
+        row = self.get(pk, sk)
+        if row is None:
+            raise Missing
+        return row
 
     def query(self, pk, prefix=""):
         args = dict(TableName=self.table, ConsistentRead=True,

@@ -108,6 +108,8 @@ def authorize(context, action, resource_id, raw_body):
             if not isinstance(body, dict):
                 raise ValueError
         shelter = _shelter_for(action, resource_id, body)
+        if action == "create_request" and not _required_id(shelter):
+            raise ValueError
         allowed = user.get("shelterIds")
         if not _required_id(shelter) or not isinstance(allowed, list) or shelter not in allowed:
             raise Forbidden

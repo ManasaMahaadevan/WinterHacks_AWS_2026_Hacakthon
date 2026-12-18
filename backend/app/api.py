@@ -13,6 +13,23 @@ FIELDS = {
     "ASSIGNMENT": ("id", "bundleId", "volunteerId", "status", "needsReview", "version", "stops"),
 }
 
+INPUTS = {
+    "donate": {"pointId", "item", "quantity"},
+    "create_request": {"shelterId", "item", "target", "urgency"},
+}
+
+
+def parse_fields(action, body):
+    if not isinstance(body, dict) or body.keys() != INPUTS[action]:
+        raise ValueError
+    for field, value in body.items():
+        if field.endswith("Id") and (not auth._required_id(value) or len(value.encode()) > 512):
+            raise ValueError
+        if field in ("quantity", "target") or field.startswith("expected"):
+            if type(value) is not int or not 1 <= value < 10**38:
+                raise ValueError
+    return body
+
 
 def project(row):
     result = {field: row[field] for field in FIELDS[row["entityType"]]}
