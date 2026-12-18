@@ -1,8 +1,10 @@
 """Authorize requests using API Gateway claims and server-owned records."""
 
 import json
-import os
-from functools import cache
+if __package__:
+    from .database import read_record
+else:
+    from database import read_record
 
 
 ROLES = {"coordinator", "volunteer", "shelter_manager"}
@@ -25,18 +27,6 @@ class Forbidden(Exception):
 
 class Unauthenticated(Exception):
     """Verified access-token identity is missing or invalid."""
-
-
-@cache
-def _table():
-    import boto3
-
-    return boto3.resource("dynamodb").Table(os.environ["WARMROUTE_TABLE_NAME"])
-
-
-def read_record(key):
-    response = _table().get_item(Key={"pk": key}, ConsistentRead=True)
-    return response.get("Item")
 
 
 def _single_group(groups):
@@ -90,13 +80,21 @@ def _shelter_for(action, resource_id, body):
     return request.get("shelterId") if request else None
 
 
-def authorize(context, action, resource_id, raw_body):
+def verified_user(context, action, reader=None):
     subject, role = _identity(context)
     if role not in PERMISSIONS[action]:
         raise Forbidden
-    user = read_record(f"USER#{subject}")
-    if not user or user.get("active") is not True or user.get("role") != role:
+    user = (reader or read_record)(f"USER#{subject}")
+    if (not user or user.get("sub") != subject or user.get("active") is not True
+            or user.get("role") != role):
         raise Forbidden
+    return user
+
+
+def authorize(context, action, resource_id, raw_body):
+    user = verified_user(context, action)
+    role = user["role"]
+    subject = user["sub"]
 
     if action in {"pickup", "cancel"} and role == "volunteer":
         assignment = read_record(f"ASSIGNMENT#{resource_id}")

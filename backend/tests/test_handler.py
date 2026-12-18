@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.app import auth
+from backend.app import auth, database
 from backend.app.handler import handler
 
 
@@ -34,7 +34,7 @@ def event_for(method, path, role=None):
 @pytest.fixture
 def records(monkeypatch):
     items = {
-        "USER#actor": {"role": "volunteer", "active": True, "shelterIds": ["home"]},
+        "USER#actor": {"sub": "actor", "role": "volunteer", "active": True, "shelterIds": ["home"]},
         "REQUEST#example-id": {"shelterId": "home"},
         "ASSIGNMENT#example-id": {
             "volunteerId": "actor",
@@ -42,12 +42,14 @@ def records(monkeypatch):
         },
     }
     class LocalTable:
-        def get_item(self, *, Key, ConsistentRead):
+        def get_item(self, *, TableName, Key, ConsistentRead):
+            assert TableName == "test"
             assert ConsistentRead is True
-            item = items.get(Key["pk"])
-            return {"Item": item} if item else {}
+            assert Key["sk"] == {"S": "META"}
+            item = items.get(Key["pk"]["S"])
+            return {"Item": database.encode(item)} if item else {}
 
-    monkeypatch.setattr(auth, "_table", LocalTable)
+    monkeypatch.setattr(database, "default_store", lambda: database.Store(LocalTable(), "test"))
     return items
 
 
