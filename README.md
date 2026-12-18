@@ -22,7 +22,9 @@ Run `sam build --template-file template.yaml --no-cached` and `sam validate --li
 
 Use the public Cognito client with SRP and send the access token in the Authorization header. The template allows browser requests from `http://localhost:5173`. The Amplify origin needs confirmation in R3.
 
-Lambda reads the subject, token use and group from the gateway's verified claims. A missing or invalid access-token identity returns 401. Exactly one recognized group must match the role of the active user record. Role, volunteer or shelter-scope denials return 403. Authorized requests reach a 501 stub until business operations are implemented. The local tests simulate claims and table reads. Live login and gateway behavior require R3 verification.
+Lambda reads the subject, token use and group from the gateway's verified claims. A missing or invalid access-token identity returns 401. Exactly one recognized group must match the role of the active user record. Role, volunteer or shelter-scope denials return 403. Live login and gateway behavior require R3 verification.
+
+The board, registration of bundles and requests, claim, pickup and cancellation run locally. Demand changes, reallocation and receipt still return 501 after authorization. Send an Idempotency-Key on writes. Retry a transient 503 with the same key and payload. For a 409, refresh the board and review versions before submitting a new intent with a fresh key. See the [R5 review](docs/R5_REVIEW.md).
 
 ## DynamoDB Local
 

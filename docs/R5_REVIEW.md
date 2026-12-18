@@ -63,3 +63,58 @@ Run backend/tests/check_mutations.py from the repository root with the local Pyt
 - No native TransactionConflict was observed during the 50 races. Injected retry classification does not establish live behavior. Physical TTL, live permissions, login, latency and network failures remain UNVERIFIED.
 - The directory reserves one assignment slot per bundle. Separate discovery reads increase board latency. A changing directory or pointer forces a fresh snapshot or safe failure. Test the Lambda time budget in R3.
 - Cancellation assumes one reserved stop. Before supporting pre-pickup splits in R6, revisit release of every affected commitment. No automatic expiry. Coordinator age display requires approval for an optional reservedAt.
+
+## Local verification commands
+
+Run each block separately in PowerShell from D:\BlanketRun. The SAM block suppresses telemetry and the version check in the workspace cache.
+
+```powershell
+& D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q backend/tests -s --tb=short
+```
+
+```powershell
+& D:/tools_for_aws/venvs/warmroute/bin/python.exe -B backend/tests/check_mutations.py
+```
+
+```powershell
+$samRoot = 'D:/tools_for_aws/sam-cli-1.150.0/PFiles64/Amazon/AWSSAMCLI'
+$env:__SAM_CLI_APP_DIR = Join-Path (Get-Location) '.aws-sam/sam-cli-cache'
+$env:SAM_CLI_TELEMETRY = '0'
+$env:AWS_EC2_METADATA_DISABLED = 'true'
+$env:PYTHONDONTWRITEBYTECODE = '1'
+& "$samRoot/runtime/python.exe" -B -c "from time import time; from samcli.cli.global_config import GlobalConfig; GlobalConfig().last_version_check = time()"
+if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
+& "$samRoot/bin/sam.cmd" build --template-file template.yaml --no-cached
+if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
+& "$samRoot/bin/sam.cmd" validate --lint --template-file template.yaml
+if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
+@'
+import importlib.util
+import json
+from pathlib import Path
+from samcli.yamlhelper import yaml_parse
+
+root = Path(".")
+draft = json.loads((root / "openapi.yaml").read_text(encoding="utf-8").split("\n", 1)[1])
+expected_routes = {(method.upper(), path) for path, methods in draft["paths"].items() for method in methods}
+template = yaml_parse((root / "template.yaml").read_text(encoding="utf-8"))
+resources = template["Resources"]
+events = resources["WarmRouteFunction"]["Properties"]["Events"]
+assert len(events) == 9
+assert {(event["Properties"]["Method"], event["Properties"]["Path"]) for event in events.values()} == expected_routes
+assert all(event["Properties"]["ApiId"] == {"Ref": "WarmRouteApi"} for event in events.values())
+assert all("Auth" not in event["Properties"] for event in events.values())
+assert resources["WarmRouteApi"]["Properties"]["Auth"]["DefaultAuthorizer"] == "CognitoJwt"
+
+artifact = root / ".aws-sam/build/WarmRouteFunction"
+expected_files = {p.name for p in (root / "backend/app").glob("*.py")}
+actual_files = {str(p.relative_to(artifact)) for p in artifact.rglob("*") if p.is_file()}
+assert expected_files == actual_files, actual_files
+import sys
+sys.path.insert(0, str(artifact.resolve()))
+import handler
+assert handler.handler({"rawPath": "/board", "requestContext":{"http":{"method":"GET"}}}, None)["statusCode"] == 401
+print("PASS: nine protected SAM events, ten packaged modules, missing claims return 401")
+'@ | & "$samRoot/runtime/python.exe" -B -
+exit $LASTEXITCODE
+```

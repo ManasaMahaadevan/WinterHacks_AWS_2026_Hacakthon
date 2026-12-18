@@ -2,7 +2,7 @@
 
 ## Current phase
 
-R4 — Local database gate passed. Rith confirmed GPT-6.3 Astra, Medium, for R2 and R4, and GPT-6.2 Sol, Medium, for R0 and R1. The API remains a draft pending MNSS and RVVK review.
+R5 local implementation complete. Rith confirmed GPT-6.3 Astra, Medium. The reconstructed API is provisionally frozen pending MNSS and RVVK review.
 
 ## Decisions
 
@@ -65,10 +65,28 @@ Rith approved the composite-key design, bounded transactions, seven-day expiry, 
 - Initial regression failure from a test double missing TableName was fixed. The Java launcher left three child servers running. All were stopped and the fixture now launches the JVM directly. No Java processes remained after the final run. Java 25 emitted a native-access warning.
 - UNVERIFIED: native TransactionConflict reproduction (retry and exhaustion tested with injected reasons), physical TTL cleanup, API-level races, deployed IAM, Cognito, live AWS and browser behavior.
 
+## R5 local verification on 2026-12-18
+
+Local commits on `rith` cover board reads (304ad30), registration (cf2c71d), transitions (259130e) and adversarial verification (669ae8b). See the [guard review and commands](docs/R5_REVIEW.md).
+
+```text
+Port: 62793
+InMemory: true
+Version: 3.3.1
+50 two-volunteer races: one 200 and one 409 each
+Observed cancellation codes: ['ConditionalCheckFailed', 'None']
+140 passed in 43.18s
+All seven scratch copies removed. Application source is byte-identical.
+requirements.txt file not found. Continuing the build without dependencies.
+Build Succeeded
+D:\BlanketRun\template.yaml is a valid SAM Template
+PASS: nine protected SAM events, ten packaged modules, missing claims return 401
+```
+
+Java warned about native access. SAM packages app sources only and relies on runtime boto3. Native TransactionConflict, deployed IAM, runtime dependencies, physical TTL cleanup, browser and live AWS behavior remain UNVERIFIED. No AWS operations or push.
+
 ## Branch and next step
 
-R4 commits on `rith` include `3b0bcbc` (storage) and `bfb2b40` (seed and tests). Await R5 model confirmation.
-
-- R5: Start with board, bundle registration and request creation. Freeze the draft with MNSS and RVVK before claim logic. Resolve board visibility, response fields, units, IDs, versions, retries, conflicts, zero targets and review flags. Confirm abandoned reservations. Interim pickup rule is 409 while needsReview is true.
+Await R6 model confirmation. Confirm the review deadline in IST, visibility and optional coordinator reservation timestamp. Coordinator cancellation is manual. There is no automatic reservation expiry.
 - R6: Confirm planner stops, partial delivery history, shortages, suggestion delivery and versions for removed requests in the planner snapshot. Use strongly read removed-request versions as transaction conditions. Decide pre-pickup demand reduction. Option B keeps reservations under review and blocks pickup until resolved.
 - R3: Confirm account, region, credits and permissions. Obtain written approval before a cloud preview or deployment.
