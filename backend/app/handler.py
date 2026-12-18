@@ -3,18 +3,22 @@
 import json
 import re
 
+if __package__:
+    from . import auth
+else:
+    import auth  # SAM packages backend/app as the Lambda root.
 
-# One dispatch entry per path in the draft OpenAPI contract.
+
 ROUTES = (
-    (re.compile(r"/board"), ("GET",)),
-    (re.compile(r"/bundles"), ("POST",)),
-    (re.compile(r"/requests"), ("POST",)),
-    (re.compile(r"/requests/[^/]+"), ("PATCH",)),
-    (re.compile(r"/bundles/[^/]+/claim"), ("POST",)),
-    (re.compile(r"/assignments/[^/]+/pickup"), ("POST",)),
-    (re.compile(r"/assignments/[^/]+/cancel"), ("POST",)),
-    (re.compile(r"/assignments/[^/]+/reallocate"), ("POST",)),
-    (re.compile(r"/assignments/[^/]+/receive"), ("POST",)),
+    (re.compile(r"/board"), "GET", "board"),
+    (re.compile(r"/bundles"), "POST", "donate"),
+    (re.compile(r"/requests"), "POST", "create_request"),
+    (re.compile(r"/requests/([^/]+)"), "PATCH", "change_need"),
+    (re.compile(r"/bundles/([^/]+)/claim"), "POST", "claim"),
+    (re.compile(r"/assignments/([^/]+)/pickup"), "POST", "pickup"),
+    (re.compile(r"/assignments/([^/]+)/cancel"), "POST", "cancel"),
+    (re.compile(r"/assignments/([^/]+)/reallocate"), "POST", "reallocate"),
+    (re.compile(r"/assignments/([^/]+)/receive"), "POST", "receive"),
 )
 
 
@@ -27,25 +31,29 @@ def error_response(status, code, message, headers=None):
 
 
 def handler(event, _context):
-    if isinstance(event, dict):
-        request_context = event.get("requestContext")
-        http = request_context.get("http") if isinstance(request_context, dict) else None
-        method = http.get("method") if isinstance(http, dict) else None
-        path = event.get("rawPath")
-        if isinstance(method, str) and isinstance(path, str):
-            for pattern, methods in ROUTES:
-                if pattern.fullmatch(path):
-                    if method not in methods:
-                        return error_response(
-                            405,
-                            "method_not_allowed",
-                            "This method is not allowed for the requested route.",
-                            {"Allow": ", ".join(methods)},
-                        )
-                    return error_response(
-                        501,
-                        "not_implemented",
-                        "This operation is not implemented yet.",
-                    )
-            return error_response(404, "not_found", "The requested route was not found.")
-    return error_response(400, "invalid_request", "The HTTP request event is invalid.")
+    context = event.get("requestContext") if isinstance(event, dict) else None
+    http = context.get("http") if isinstance(context, dict) else None
+    method = http.get("method") if isinstance(http, dict) else None
+    path = event.get("rawPath") if isinstance(event, dict) else None
+    if not isinstance(method, str) or not isinstance(path, str):
+        return error_response(400, "invalid_request", "The HTTP request event is invalid.")
+
+    for pattern, allowed, action in ROUTES:
+        match = pattern.fullmatch(path)
+        if not match:
+            continue
+        if method != allowed:
+            return error_response(405, "method_not_allowed", "Method not allowed.", {"Allow": allowed})
+        resource_id = match.group(1) if match.lastindex else None
+        try:
+            auth.authorize(context, action, resource_id, event.get("body"))
+        except auth.Unauthenticated:
+            return error_response(401, "unauthorized", "A valid access token is required.")
+        except auth.Forbidden:
+            return error_response(403, "forbidden", "Permission denied.")
+        except ValueError:
+            return error_response(400, "invalid_request", "Expected a JSON object.")
+        except Exception:
+            return error_response(503, "unavailable", "Authorization temporarily unavailable.")
+        return error_response(501, "not_implemented", "This operation is not implemented yet.")
+    return error_response(404, "not_found", "The requested route was not found.")
