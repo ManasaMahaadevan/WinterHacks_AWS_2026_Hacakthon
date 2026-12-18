@@ -9,7 +9,7 @@ The planned backend uses Python 3.12 on Lambda, API Gateway HTTP API, Cognito ac
 Run the draft contract checks from the repo root after provisioning the Python 3.12 environment:
 
 ```powershell
-& D:/tools_for_aws/venvs/warmroute/bin/python.exe -m pytest -q backend/tests
+& D:/tools_for_aws/venvs/warmroute/bin/python.exe -m pytest -p no:cacheprovider -q backend/tests
 ```
 
 The MSYS2 Python used here puts the executable in `bin`. Standard Windows Python uses `Scripts` under the environment directory.
