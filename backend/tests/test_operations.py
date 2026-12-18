@@ -317,6 +317,7 @@ def test_transition_rejects_inconsistent_records(demo):
     aid = assignment["id"]
     actor = demo.get("USER#demo-v1")
     cases = [
+        ("ASSIGNMENT#" + aid, "META", {"status": "in_transit"}),
         ("BUNDLE#B1", "META", {"activeAssignmentId": "someone-else"}),
         ("BUNDLE#B1", "META", {"status": "available"}),
         ("REQUEST#A-blanket", "META", {"allocated": 0}),
@@ -326,10 +327,48 @@ def test_transition_rejects_inconsistent_records(demo):
         old = demo.get(pk, sk)
         broken = revised(old, old["version"], **changes)
         demo.transact([db.put(broken, old)])
-        for action in (["pickup", "cancel"] if pk.startswith("BUNDLE") else ["cancel"]):
+        for action in (["cancel"] if pk.startswith("REQUEST") else ["pickup", "cancel"]):
             with pytest.raises(db.Conflict):
                 claims.transition(demo, actor, action, aid, VERSION)
         assert demo.get(pk, sk) == broken
         restored = revised(broken, broken["version"], **{k: old[k] for k in changes})
         demo.transact([db.put(restored, broken)])
         snapshot(demo)
+
+    link = demo.get("REQUEST#A-blanket", "ACTIVE#" + aid)
+    demo.transact([db.remove_link(link)])
+    with pytest.raises(db.Conflict):
+        claims.transition(demo, actor, "cancel", aid, VERSION)
+    demo.transact([db.put({**link, "version": 1})])
+    snapshot(demo)
+
+
+def test_claim_requires_both_availability_and_no_pointer(demo):
+    from backend.app import claims
+    actor = demo.get("USER#demo-v1")
+    for changes in ({"status": "reserved"}, {"activeAssignmentId": "orphan"}):
+        old = demo.get("BUNDLE#B1")
+        broken = revised(old, old["version"], **changes)
+        demo.transact([db.put(broken, old)])
+        with pytest.raises(db.Conflict):
+            claims.claim(demo, actor, "B1", dict(BODY, expectedBundleVersion=broken["version"]))
+        demo.transact([db.put({**old, "version": broken["version"] + 1}, broken)])
+        snapshot(demo)
+
+
+def test_revoke_between_authorization_and_commit(demo):
+    from backend.app import claims
+    ctx = {"authorizer": {"jwt": {"claims": {"sub": "demo-v1", "token_use": "access",
+                                              "cognito:groups": ["volunteer"]}}}}
+    before = snapshot(demo)
+
+    def prepare(actor):
+        plan = claims.claim(demo, actor, "B1", BODY)
+        revoked = revised(actor, actor["version"], active=False)
+        demo.transact([db.put(revoked, actor)])
+        before[actor["pk"], actor["sk"]] = revoked
+        return plan
+
+    with pytest.raises(db.Conflict):
+        demo.execute_once(ctx, "claim", "B1", "revoked", BODY, prepare)
+    assert snapshot(demo) == before
