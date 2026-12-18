@@ -1,32 +1,35 @@
-# Rithvik’s backend plan
+﻿# Rith (V. Nagarithwik) — WarmRoute workstream
 
-Project **Andaaz AI** · AWS WinterHacks 2026 · Branch `rith`
+Branch `rith` · Winter Hacks 2026
 
-The branch currently has the project title in its README. This is a proposed plan for Rithvik’s backend work. The team still needs to confirm the demo flow, request and response fields, and AWS services.
-
-## Work we own
-
-1. **Agree on the demo API.** Confirm the main user action, what the frontend sends, what the backend returns, and what errors the frontend should handle.
-2. **Set up the backend.** Create the application entry point, load settings from environment variables, and add a health endpoint to verify the service is running.
-3. **Build the demo endpoint.** Validate inputs, call the service that handles the demo’s main action, and return a predictable response. Handle invalid input, timeouts, and upstream failures.
-4. **Connect to AWS.** Add a client for the AWS service the demo requires. Set the region and service settings through configuration, and use the runtime’s AWS credentials.
-5. **Add storage if the demo needs it.** Confirm what must be saved and retrieved before adding a database or object storage.
-6. **Test and hand off.** Test the main request, invalid input, and an AWS failure. Document how to run the backend locally and give the frontend team example requests and responses.
-7. **Run the deployed demo.** Configure the agreed AWS deployment target and verify the health endpoint and main request there.
-
-## Proposed folders for our work
+- Define the nine routes with MNSS and RVVK. Hand off draft schemas and fictional fixtures.
+- Build Cognito access-token authorization and enforce roles, shelter scope and assignment ownership in Lambda.
+- Design the DynamoDB model. Implement versioned, idempotent and atomic donation, demand, whole-bundle claim, pickup, cancellation, redistribution and receipt operations.
+- Validate RVVK's proposed allocations and commit coordinator-approved splits while preserving outstanding and delivered stock.
+- Author SAM infrastructure, run the fictional seed, verify the approved AWS deployment and collect sanitized evidence.
+- Integrate reviewed teammate changes once authorized, verify the browser flow with MNSS and prepare the submission.
 
 ```text
 backend/
-├── src/                 # Application entry point and backend code
-│   ├── routes/          # Health endpoint and demo API
-│   ├── schemas/         # Request validation and response shapes
-│   ├── services/        # Logic for the main demo action
-│   ├── integrations/    # AWS client and service calls
-│   └── config/          # Environment settings
-├── tests/               # API and service tests
-├── README.md            # Local setup and API examples
-└── .env.example         # Required settings with placeholder values
+  app/
+    handler.py       Route dispatch and responses
+    auth.py          Role, shelter and assignment checks
+    database.py      DynamoDB reads and transactions
+    inventory.py     Inventory rules
+    donations.py     Donation registration
+    requests.py      Shelter requests and demand changes
+    claims.py        Claim, pickup and cancellation
+    delivery.py      Redistribution and receipts
+  requirements.txt   Pinned local dependencies
+  tests/             Backend unit and integration coverage
+docs/DEMO.md         Demo guide
+examples/            Shared fictional fixtures
+template.yaml        AWS SAM infrastructure
+openapi.yaml         Shared API contract
+README.md            Project setup and usage
+PROGRESS.md          Phase handoff and evidence
+.env.example         Local configuration placeholders
+.gitignore           Local artifact exclusions
 ```
 
-Add `backend/src/storage/` if the agreed demo requires persistence. Pick the framework and any deployment files once the team confirms the stack and deployment target.
+Approved sequence is R0 → R1 → R2 → R4 → R5 → R6 → R3 → R7 → final audit → submission.
