@@ -4,9 +4,9 @@ import json
 import re
 
 if __package__:
-    from . import api, auth, database, donations
+    from . import api, auth, claims, database, donations
 else:
-    import api, auth, database, donations  # SAM packages backend/app as the Lambda root.
+    import api, auth, claims, database, donations  # SAM packages backend/app as the Lambda root.
 
 
 ROUTES = (
@@ -43,6 +43,8 @@ def unique_fields(pairs):
 
 def write(event, context, action, resource_id):
     headers = event.get("headers") or {}
+    if not isinstance(headers, dict):
+        raise ValueError
     keys = [v for k, v in headers.items() if k.lower() == "idempotency-key"]
     if len(keys) != 1 or not isinstance(keys[0], str) or not keys[0].strip():
         raise ValueError
@@ -53,6 +55,10 @@ def write(event, context, action, resource_id):
     store = database.default_store()
 
     def prepare(user):
+        if action == "claim":
+            return claims.claim(store, user, resource_id, payload)
+        if action in {"pickup", "cancel"}:
+            return claims.transition(store, user, action, resource_id, payload)
         return donations.register(store, user, action, payload)
 
     _, body = store.execute_once(context, action, resource_id or "collection", keys[0], payload, prepare)
@@ -75,6 +81,8 @@ def handler(event, _context):
             return error_response(405, "method_not_allowed", "Method not allowed.", {"Allow": allowed})
         resource_id = match.group(1) if match.lastindex else None
         try:
+            if resource_id and len(resource_id.encode()) > 512:
+                raise ValueError
             user = auth.authorize(context, action, resource_id, event.get("body"))
             if action == "board":
                 return success(api.board(database.default_store(), user))

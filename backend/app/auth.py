@@ -2,9 +2,9 @@
 
 import json
 if __package__:
-    from .database import read_record
+    from .database import Missing, read_record
 else:
-    from database import read_record
+    from database import Missing, read_record
 
 
 ROLES = {"coordinator", "volunteer", "shelter_manager"}
@@ -91,15 +91,20 @@ def verified_user(context, action, reader=None):
     return user
 
 
+def require_owner(user, assignment):
+    if user["role"] == "volunteer" and assignment["volunteerId"] != user["sub"]:
+        raise Forbidden
+
+
 def authorize(context, action, resource_id, raw_body):
     user = verified_user(context, action)
     role = user["role"]
-    subject = user["sub"]
 
     if action in {"pickup", "cancel"} and role == "volunteer":
         assignment = read_record(f"ASSIGNMENT#{resource_id}")
-        if not assignment or assignment.get("volunteerId") != subject:
-            raise Forbidden
+        if not assignment:
+            raise Missing
+        require_owner(user, assignment)
 
     if action in {"create_request", "change_need", "receive"}:
         body = {}

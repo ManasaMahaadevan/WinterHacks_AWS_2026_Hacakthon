@@ -126,7 +126,7 @@ Resources:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
       Policies:
-        - PolicyName: ReadAuthorizationRecords
+        - PolicyName: WarmRouteInventory
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
@@ -139,6 +139,43 @@ Resources:
                       - 'USER#*'
                       - 'REQUEST#*'
                       - 'ASSIGNMENT#*'
+                      - 'BUNDLE#*'
+                      - 'BOARD#DEMO'
+                      - 'PLACE#*'
+                      - 'IDEMP#*'
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: dynamodb:ConditionCheckItem
+                Resource: !GetAtt WarmRouteTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys:
+                      - 'USER#*'
+                      - 'PLACE#*'
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: dynamodb:PutItem
+                Resource: !GetAtt WarmRouteTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys:
+                      - 'BOARD#DEMO'
+                      - 'BUNDLE#*'
+                      - 'REQUEST#*'
+                      - 'ASSIGNMENT#*'
+                      - 'IDEMP#*'
+                      - 'EVENT#*'
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: dynamodb:DeleteItem
+                Resource: !GetAtt WarmRouteTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys:
+                      - 'REQUEST#*'
                   'Null':
                     dynamodb:LeadingKeys: 'false'
         - PolicyName: WriteWarmRouteFunctionLogs

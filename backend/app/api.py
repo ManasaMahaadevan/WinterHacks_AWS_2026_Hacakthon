@@ -16,6 +16,9 @@ FIELDS = {
 INPUTS = {
     "donate": {"pointId", "item", "quantity"},
     "create_request": {"shelterId", "item", "target", "urgency"},
+    "claim": {"requestId", "expectedBundleVersion", "expectedRequestVersion"},
+    "pickup": {"expectedVersion"},
+    "cancel": {"expectedVersion"},
 }
 
 

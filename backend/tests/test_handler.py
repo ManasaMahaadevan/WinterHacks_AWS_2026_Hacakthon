@@ -107,7 +107,8 @@ def test_permission_matrix(method, path, role, records, monkeypatch, tmp_path):
     response = handler(event, None)
     if path == "/board":
         assert response["statusCode"] == 200
-    elif role in ALLOWED[path] and path in {"/bundles", "/requests"}:
+    elif role in ALLOWED[path] and (path in {"/bundles", "/requests"}
+                                    or path.endswith(("/claim", "/pickup", "/cancel"))):
         assert_error(response, 400, "invalid_request")
     elif role in ALLOWED[path]:
         assert_error(response, 501, "not_implemented")
@@ -198,7 +199,7 @@ def test_coordinator_can_cancel_another_users_assignment(records):
     records["ASSIGNMENT#example-id"]["volunteerId"] = "other"
     event = event_for("POST", "/assignments/example-id/cancel", "coordinator")
     event["requestContext"]["authorizer"]["jwt"]["claims"]["cognito:groups"] = "[coordinator]"
-    assert_error(handler(event, None), 501, "not_implemented")
+    assert_error(handler(event, None), 400, "invalid_request")
 
 
 def test_body_cannot_supply_missing_claims(records):
