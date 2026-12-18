@@ -25,6 +25,10 @@ EVENT_OWNER = {
 }
 
 
+class Capacity(ValueError):
+    pass
+
+
 class Conflict(Exception):
     status = 409
     message = "State changed. Refresh and review the current version."
@@ -99,7 +103,7 @@ def board_keys(directory):
             for identifier in directory[field]]
     # Reserve space for one active assignment per bundle without a shared write.
     if len(keys) + len(directory["bundleIds"]) > 80 or len(set(keys)) != len(keys):
-        raise ValueError("Board capacity or uniqueness violation")
+        raise Capacity("Board capacity or uniqueness violation")
     return keys
 
 

@@ -50,6 +50,9 @@ def records(monkeypatch):
             return {"Item": database.encode(item)} if item else {}
 
     monkeypatch.setattr(database, "default_store", lambda: database.Store(LocalTable(), "test"))
+    monkeypatch.setattr(database.Store, "board_snapshot",
+                        lambda self, subject: {"USER#actor": items["USER#actor"]})
+    items["USER#actor"]["entityType"] = "USER"
     return items
 
 
@@ -102,7 +105,9 @@ def test_permission_matrix(method, path, role, records, monkeypatch, tmp_path):
     event = event_for(method, path, role)
     original = copy.deepcopy((event, records))
     response = handler(event, None)
-    if role in ALLOWED[path]:
+    if path == "/board":
+        assert response["statusCode"] == 200
+    elif role in ALLOWED[path]:
         assert_error(response, 501, "not_implemented")
     else:
         assert_error(response, 403, "forbidden")
@@ -114,7 +119,7 @@ def test_permission_matrix(method, path, role, records, monkeypatch, tmp_path):
 def test_gateway_string_group(groups, records):
     event = event_for("GET", "/board", "volunteer")
     event["requestContext"]["authorizer"]["jwt"]["claims"]["cognito:groups"] = groups
-    assert_error(handler(event, None), 501, "not_implemented")
+    assert handler(event, None)["statusCode"] == 200
 
 
 @pytest.mark.parametrize("groups", [

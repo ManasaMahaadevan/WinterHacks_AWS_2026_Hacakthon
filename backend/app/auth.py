@@ -111,3 +111,4 @@ def authorize(context, action, resource_id, raw_body):
         allowed = user.get("shelterIds")
         if not _required_id(shelter) or not isinstance(allowed, list) or shelter not in allowed:
             raise Forbidden
+    return user

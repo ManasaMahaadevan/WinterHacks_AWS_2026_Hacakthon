@@ -4,9 +4,9 @@ import json
 import re
 
 if __package__:
-    from . import auth
+    from . import api, auth, database
 else:
-    import auth  # SAM packages backend/app as the Lambda root.
+    import api, auth, database  # SAM packages backend/app as the Lambda root.
 
 
 ROUTES = (
@@ -30,6 +30,11 @@ def error_response(status, code, message, headers=None):
     }
 
 
+def success(body):
+    return {"statusCode": 200, "headers": {"Content-Type": "application/json"},
+            "body": json.dumps(body)}
+
+
 def handler(event, _context):
     context = event.get("requestContext") if isinstance(event, dict) else None
     http = context.get("http") if isinstance(context, dict) else None
@@ -46,7 +51,11 @@ def handler(event, _context):
             return error_response(405, "method_not_allowed", "Method not allowed.", {"Allow": allowed})
         resource_id = match.group(1) if match.lastindex else None
         try:
-            auth.authorize(context, action, resource_id, event.get("body"))
+            user = auth.authorize(context, action, resource_id, event.get("body"))
+            if action == "board":
+                return success(api.board(database.default_store(), user))
+        except database.Capacity:
+            return error_response(409, "capacity", "Board limit reached. Refresh and contact a coordinator.")
         except auth.Unauthenticated:
             return error_response(401, "unauthorized", "A valid access token is required.")
         except auth.Forbidden:
