@@ -2,7 +2,7 @@
 
 ## Current phase
 
-R0 — Workspace and shared contracts. Local deliverables complete. The shared-contract gate is pending MNSS and RVVK review. Rith confirmed GPT-6.2 Sol, Medium, for R0. Inspection preceded R0 and was read-only.
+R1 — Local scaffold and SAM gate passed. Rith confirmed GPT-6.2 Sol, Medium, for R0 and R1. The reconstructed API remains a draft pending MNSS and RVVK review.
 
 ## Decisions
 
@@ -11,7 +11,7 @@ R0 — Workspace and shared contracts. Local deliverables complete. The shared-c
 - Rith approved whole-bundle claims and the zero-target correction. Creation requires a positive target. Updates and returned request targets allow zero. Updates below delivered quantity return 400.
 - Order is R0 → R1 → R2 → R4 → R5 → R6 → R3 → R7 → final audit → submission. Live AWS work requires Rith's written approval.
 
-## Verification on 2026-12-18
+## R0 verification on 2026-12-18
 
 - Passed locally via Python 3.12 `runpy`: all three draft tests in `backend/tests/test_draft_contract.py`. They check the nine-route count and write idempotency headers, zero-target schema and fixture expectations, and the demo fixture ledger.
 - Passed locally: `D:/tools_for_aws/venvs/warmroute/bin/python.exe -m pip --disable-pip-version-check check` returned "No broken requirements found." The same interpreter ran `-m pytest -q backend/tests` with 3 passed in 0.02s.
@@ -19,7 +19,22 @@ R0 — Workspace and shared contracts. Local deliverables complete. The shared-c
 - Passed locally using the SAM runtime's PyYAML and jsonschema: OpenAPI loads as YAML, the board and legal zero-target fixtures validate against their schemas, and a zero-target creation body fails the creation schema.
 - Passed locally: `java -Djava.library.path=<DynamoDBLocal_lib> -jar DynamoDBLocal.jar -version` returned `3.3.1`. An ad hoc boto3 check started the JAR with `-inMemory -sharedDb -disableTelemetry -port <local-port>`, committed a conditional write and verified with a consistent read that a failed two-item transaction left no partial write. The initial check timed out during startup; the retry waited for readiness and passed. Java 25 warned about native access but completed the check.
 - Passed locally: `git diff --cached --check` for the draft contract commit. `git check-ignore` matched `.env`, `.aws/config`, `.aws-sam/build/example.db`, `node_modules/demo` and `.venv/demo`.
-- Unverified: team agreement, live AWS, and application behavior. The API handler and transaction implementation belong to later phases. The zero-target runtime check belongs to R6.
+- Unverified in R0: team agreement, live AWS, and application behavior. The zero-target runtime check belongs to R6.
+
+## R1 verification on 2026-12-18
+
+| Check | Command and local result |
+|---|---|
+| Handler and draft tests | `D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q backend/tests` → 26 passed. All nine routes were exercised as side-effect-free 501 stubs. Tests also checked 404, 405 plus `Allow`, JSON shape and a malformed event. |
+| Package build | `sam build --template-file template.yaml --no-cached` → Build Succeeded. SAM copied source without runtime dependencies and generated `.aws-sam/build/template.yaml`. |
+| SAM lint | `sam validate --lint --template-file template.yaml` → valid SAM Template. |
+| Artifact inspection | Compared the nine SAM method/path pairs with the draft and checked authorizer inheritance. `.aws-sam/build/WarmRouteFunction` contained exactly the nine app modules. Imported its handler directly and confirmed `GET /board` returned 501. |
+
+The first SAM run passed build and lint but could not write its update metadata to the Windows profile. The rerun redirected SAM's CLI cache to the ignored `.aws-sam/sam-cli-cache` directory, seeded the version-check timestamp to skip the PyPI update lookup, and disabled telemetry and EC2 metadata lookup. It passed without the profile warning. No AWS account, deployment or API calls were used.
+
+The draft fixes the nine method/path pairs and JSON error fields `code` and `message` for the scaffold. Changes to methods or paths require coordinated edits to `openapi.yaml`, the handler dispatch, SAM events and tests. Changes to the error envelope affect the handler, tests and MNSS client. Business payload changes affect the eventual MNSS client and RVVK planner integration. The R1 handler only uses the event path and method.
+
+Unverified: live Cognito sign-in, gateway JWT enforcement and gateway responses, business authorization and browser CORS, IAM behavior on AWS, and all application inventory transactions. The Lambda role permits logging to its own seven-day log group. DynamoDB permissions and the table key design are pending R4.
 
 ## Local toolchain
 
@@ -33,8 +48,7 @@ R0 — Workspace and shared contracts. Local deliverables complete. The shared-c
 
 ## Open decisions and phase handoff
 
-- R1: Review the SAM scaffold and the package boundary that excludes test-only auth helpers.
-- R2: Decide Cognito role and shelter membership authority with Rith.
+- R2: Decide which source is authoritative for roles and user-to-shelter membership, how Cognito login works for MNSS, and which frontend origins are allowed. Add local authorization tests.
 - R4: Review table access patterns, idempotency retention and seed permissions.
 - R5: Decide how coordinators handle abandoned reservations and demand reductions before pickup.
 - R6: Confirm the planner interface, how MNSS receives suggestions and the minimum audit evidence.
@@ -42,4 +56,4 @@ R0 — Workspace and shared contracts. Local deliverables complete. The shared-c
 
 ## Branch and next step
 
-R0 work is local on `rith`. Commit `ea14914` contains the draft contract, fixtures, tests and docs. Ask MNSS and RVVK to review the draft. After Rith confirms the R1 model, scaffold the Python handler and SAM template, then verify both locally.
+All work is local on `rith`. Commit `026490d` contains the R1 handler and tests. After Rith confirms the R2 model and the authorization data decision, implement and test trusted access-token claims, roles and ownership. The team contract review remains open.
