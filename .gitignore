@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 .aws/
+*.cognito-users.json
 .aws-sam/
 .venv/
 venv/
