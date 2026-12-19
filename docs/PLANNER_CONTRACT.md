@@ -474,3 +474,53 @@ No new WarmRoute endpoint is authorised. The planner output is never itself a mu
 ## 10. Explicit exclusions
 
 No writes, claims, receipts, deployments or AWS calls from the planner. No change to `openapi.yaml`, DynamoDB model, IAM, SAM, runtime or dependencies without approval. No model training, paid AI API, Bedrock, autonomous agents or solver. No automatic diversion of goods. No fabricated versions, destinations or receipts. No claim of deployed-AWS verification from local runs.
+
+---
+
+## 11. CLI transport (Phase 3a)
+
+Run as:
+
+```text
+python -B -m backend.algorithms.cli <subcommand> [options]
+```
+
+Pure local transport: no network calls, no file writes, no idempotency-key creation. Reads JSON from a file path or `-` (stdin) and prints canonical JSON (sorted keys, ASCII, compact separators) to `stdout`. On error, prints canonical JSON to `stderr`.
+
+### 11.1 Subcommands
+
+- `recommend-claims --board FILE [--volunteer ID]` — recommends whole-bundle claim candidates (`scope="volunteer"` when `--volunteer` is provided, else `scope="coordinator"`).
+- `redistribute --board FILE --assignment ID` — proposes safe redistribution for an in-transit assignment (`scope="coordinator"`).
+- `freshness --proposal FILE --board FILE` — checks freshness of a `redistribute` JSON proposal against a newer coordinator board (`scope="coordinator"`).
+
+### 11.2 Exit codes
+
+| Code | Meaning |
+|---:|---|
+| `0` | `READY` or `FRESH` |
+| `2` | Valid input, non-ready outcome (`NO_ELIGIBLE_REQUEST`, `INSUFFICIENT_CAPACITY`, `LIMIT_EXCEEDED`, `NOT_APPLICABLE`, or `STALE_SNAPSHOT`) |
+| `1` | Invalid snapshot, invalid proposal, I/O or JSON error, or bad arguments (canonical JSON error emitted on `stderr`) |
+
+### 11.3 Output fields
+
+All subcommands emit canonical JSON containing `status`, `reasons`, `stops`, `shortage`, `removed` (with versions), `captured` versions, `inputFingerprint`, and `intentFingerprint`. `requestBody` is included **only** when `status == "READY"` (built via `materialize_claim_body` / `materialize_reallocate_body`).
+
+### 11.4 Real example outputs
+
+`recommend-claims --board backend/tests/fixtures/planner/fx_seed.json` (exit `0`):
+
+```json
+{"captured":{"bundles":[["B1",1]],"requests":[["A-blanket",1]]},"inputFingerprint":"8773f076cc6c3b28703ee43c9b471aeefe1517434d52554913f62e6f284188c1","intentFingerprint":"45e261c61ec4946a9ef43dbb6dc42be30311cfde6d9393b8c27a9d27aadb2d5f","perBundle":[{"bundleId":"B1","candidates":[{"body":{"expectedBundleVersion":1,"expectedRequestVersion":1,"requestId":"A-blanket"},"bundleId":"B1","expectedBundleVersion":1,"expectedRequestVersion":1,"openNeed":50,"quantity":50,"rank":1,"rationale":["Fits whole bundle (50 of open need 50); urgency high; slack 0"],"requestId":"A-blanket","slack":0,"urgency":"high"}]}],"reasons":[],"removed":[],"requestBody":{"expectedBundleVersion":1,"expectedRequestVersion":1,"requestId":"A-blanket"},"shortage":0,"skipped":[],"status":"READY","stops":[]}
+```
+
+`redistribute --board backend/tests/fixtures/planner/fx_transit.json --assignment AS1` (exit `0`):
+
+```json
+{"assignmentId":"AS1","captured":{"assignment":["AS1",3],"bundle":["B1",3],"involvedRequests":["A-blanket","B-blanket"],"requests":[["A-blanket",3],["B-blanket",1]]},"inputFingerprint":"213245067cfae013b658f471ff15d54f1533d2aa8379dbfcd9bc827cf6f5ea11","intentFingerprint":"f58bf3b1fc4d867ffc8a30a6a3acceb60c20b40d3e7586eb1fa974e527d44244","load":50,"noop":false,"reasons":["Ready: full load 50 placed across 2 stop(s)."],"removed":[],"requestBody":{"expectedVersion":3,"stops":[{"expectedRequestVersion":3,"quantity":20,"requestId":"A-blanket"},{"expectedRequestVersion":1,"quantity":30,"requestId":"B-blanket"}]},"shortage":0,"status":"READY","stops":[{"capacity":20,"expectedRequestVersion":3,"previousOutstanding":50,"quantity":20,"rationale":"Allocated 20 of capacity 20 (retained; urgency high)","requestId":"A-blanket","retained":true},{"capacity":30,"expectedRequestVersion":1,"previousOutstanding":0,"quantity":30,"rationale":"Allocated 30 of capacity 30 (new; urgency normal)","requestId":"B-blanket","retained":false}],"unplaced":0}
+```
+
+`freshness --proposal <output-above> --board backend/tests/fixtures/planner/fx_transit.json` (exit `0`):
+
+```json
+{"advisory":[],"captured":{"assignment":["AS1",3],"bundle":["B1",3],"involvedRequests":["A-blanket","B-blanket"],"requests":[["A-blanket",3],["B-blanket",1]]},"changes":[],"inputFingerprint":"213245067cfae013b658f471ff15d54f1533d2aa8379dbfcd9bc827cf6f5ea11","intentFingerprint":"f58bf3b1fc4d867ffc8a30a6a3acceb60c20b40d3e7586eb1fa974e527d44244","reasons":[],"recomputeRequired":false,"removed":[],"shortage":0,"status":"FRESH","stops":[]}
+```
