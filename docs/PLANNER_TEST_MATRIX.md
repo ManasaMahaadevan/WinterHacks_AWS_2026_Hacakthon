@@ -114,6 +114,18 @@ Each row is a parametrised group; every sub-case must return `ok=False`, the sta
 | V14 | P0 | boundary: target = delivered (cap 0) | `ok=True` |
 | V15 | P0 | no mutation, no dedupe, no truncation: deep-copy before; `==` after for every V-case | purity |
 | V16 | P0 | torn-read cases (V12 mismatch group) set `retryable=True`; schema errors set `False` | F10 behaviour |
+| V17 | P0 | T1: board after fully completed delivery (assignment gone, bundle `delivered`, request & inventory carry delivered totals) | `ok=True` |
+| V18 | P0 | T2: new donation after a previous completed delivery | `ok=True` |
+| V19 | P0 | T3: completed assignment (gone) plus partially delivered live assignment simultaneously | `ok=True` |
+| V20 | P0 | T4: historical delivered totals combined with active overcommitted live assignment flagged `needsReview` | `ok=True` |
+| V21 | P0 | negative: `allocated ≠ Σ(live outstanding)` | `E_ALLOC_MISMATCH`, `retryable=True` |
+| V22 | P0 | negative: `inventory.available`, `reserved`, or `inTransit` off from bundles/live stops | `E_INVENTORY_MISMATCH`, `retryable=True` |
+| V23 | P0 | negative: per-item conservation broken (`available+reserved+inTransit+delivered ≠ Σ bundle.quantity`) | `E_INVENTORY_MISMATCH`, `retryable=True` |
+| V24 | P0 | negative: `request.delivered < Σ(live stop.delivered)` | `E_DELIVERED_MISMATCH`, `retryable=True` |
+| V25 | P0 | negative: `inventory.delivered ≠ Σ(request.delivered)` for an item | `E_DELIVERED_MISMATCH`, `retryable=True` |
+| V26 | P0 | negative: live `in_transit` assignment missing bundle (`E_MISSING_REF`); two live assignments on one bundle (`E_STATUS_MISMATCH`) | rejected |
+
+*(Integration items `A08c`, `X03`, `C*`, `I*`, `D*` remain **NOT RUN**.)*
 
 ## 5. R01–R09 — Redistribution
 

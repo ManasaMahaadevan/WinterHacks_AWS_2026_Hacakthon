@@ -506,18 +506,16 @@ def validate_snapshot(
             add("E_STATUS_MISMATCH", f"$.bundles[{b.id}]", "Bundle has multiple live assignments")
 
     if scope == "coordinator":
-        # Global-total checks
+        # Global-total checks (GET /board exposes only active/live assignments)
         alloc_by_req: dict[str, int] = {r.id: 0 for r in requests}
-        deliv_by_req: dict[str, int] = {r.id: 0 for r in requests}
+        live_deliv_by_req: dict[str, int] = {r.id: 0 for r in requests}
         for a in assignments:
             if a.status in LIVE_ASSIGNMENT_STATUSES:
                 for s in a.stops:
                     if s.requestId in alloc_by_req:
                         alloc_by_req[s.requestId] += s.quantity - s.delivered
-            if a.status != "cancelled":
-                for s in a.stops:
-                    if s.requestId in deliv_by_req:
-                        deliv_by_req[s.requestId] += s.delivered
+                    if s.requestId in live_deliv_by_req:
+                        live_deliv_by_req[s.requestId] += s.delivered
 
         for i, r in enumerate(requests):
             if r.allocated != alloc_by_req[r.id]:
@@ -526,11 +524,11 @@ def validate_snapshot(
                     f"$.requests[{i}].allocated",
                     f"allocated {r.allocated} != sum of live outstanding {alloc_by_req[r.id]}",
                 )
-            if r.delivered != deliv_by_req[r.id]:
+            if r.delivered < live_deliv_by_req[r.id]:
                 add(
                     "E_DELIVERED_MISMATCH",
                     f"$.requests[{i}].delivered",
-                    f"delivered {r.delivered} != sum of non-cancelled delivered {deliv_by_req[r.id]}",
+                    f"delivered {r.delivered} < sum of visible live delivered {live_deliv_by_req[r.id]}",
                 )
             if r.target < r.allocated + r.delivered:
                 for a in assignments:
@@ -542,30 +540,41 @@ def validate_snapshot(
                                 f"Request {r.id!r} is overcommitted but assignment is not flagged needsReview",
                             )
 
-        # Inventory check
-        delivered_by_bundle: dict[str, int] = {}
+        # Inventory check: available/reserved/inTransit exact from bundles + live assignments;
+        # delivered checked by per-item conservation and sum(request.delivered) cross-check.
+        live_delivered_by_bundle: dict[str, int] = {}
         for a in assignments:
-            if a.status != "cancelled":
-                delivered_by_bundle[a.bundleId] = sum(s.delivered for s in a.stops)
+            if a.status in LIVE_ASSIGNMENT_STATUSES:
+                live_delivered_by_bundle[a.bundleId] = sum(s.delivered for s in a.stops)
 
         for i, inv in enumerate(inventory):
             avail = sum(b.quantity for b in bundles if b.item == inv.item and b.status == "available")
             res = sum(b.quantity for b in bundles if b.item == inv.item and b.status == "reserved")
             in_tr = sum(
-                b.quantity - delivered_by_bundle.get(b.id, 0)
+                b.quantity - live_delivered_by_bundle.get(b.id, 0)
                 for b in bundles
                 if b.item == inv.item and b.status == "in_transit"
             )
-            deliv = sum(
-                delivered_by_bundle.get(b.id, 0)
-                for b in bundles
-                if b.item == inv.item and b.status in ("in_transit", "delivered")
-            )
-            if (inv.available, inv.reserved, inv.inTransit, inv.delivered) != (avail, res, in_tr, deliv):
+            if (inv.available, inv.reserved, inv.inTransit) != (avail, res, in_tr):
                 add(
                     "E_INVENTORY_MISMATCH",
                     f"$.inventory[{i}]",
-                    f"Inventory for {inv.item!r} does not match derived totals",
+                    f"Inventory active buckets for {inv.item!r} do not match derived totals",
+                )
+            total_bundle_qty = sum(b.quantity for b in bundles if b.item == inv.item)
+            if inv.available + inv.reserved + inv.inTransit + inv.delivered != total_bundle_qty:
+                add(
+                    "E_INVENTORY_MISMATCH",
+                    f"$.inventory[{i}]",
+                    f"Per-item conservation failed for {inv.item!r}: "
+                    f"sum != total bundle quantity ({total_bundle_qty})",
+                )
+            req_delivered_sum = sum(r.delivered for r in requests if r.item == inv.item)
+            if inv.delivered != req_delivered_sum:
+                add(
+                    "E_DELIVERED_MISMATCH",
+                    f"$.inventory[{i}].delivered",
+                    f"inventory.delivered ({inv.delivered}) != sum(request.delivered) ({req_delivered_sum}) for {inv.item!r}",
                 )
 
     if findings:

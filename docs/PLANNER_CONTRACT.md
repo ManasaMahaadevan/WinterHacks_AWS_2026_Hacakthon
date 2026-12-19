@@ -185,8 +185,8 @@ Each rule has a stable code, used by tests `V01–V12`. All rules are errors unl
 | E_STATUS_MISMATCH | assignment `status` ≠ its bundle `status` for `reserved/in_transit/delivered`; `available` bundle with a live assignment; two live assignments on one bundle |
 | E_TOTALS | for a live assignment `Σ stop.quantity ≠ bundle.quantity` (backend "Load mismatch") |
 | E_ALLOC_MISMATCH | for scope `coordinator`: `request.allocated ≠ Σ outstanding` over live (`reserved`,`in_transit`) assignments' stops for that request |
-| E_DELIVERED_MISMATCH | for scope `coordinator`: `request.delivered ≠ Σ stop.delivered` over non-cancelled assignments |
-| E_INVENTORY_MISMATCH | for scope `coordinator`: `inventory[]` ≠ totals derived from bundles and stops |
+| E_DELIVERED_MISMATCH | for scope `coordinator`: `request.delivered < Σ stop.delivered` over visible live assignments (**lower-bound only**, because `GET /board` omits completed assignments), or per item `inventory.delivered ≠ Σ request.delivered` |
+| E_INVENTORY_MISMATCH | for scope `coordinator`: active buckets (`available`, `reserved`, `inTransit`) ≠ totals derived from bundles + visible live assignments, or per-item conservation `available + reserved + inTransit + delivered ≠ Σ bundle.quantity` |
 | E_OWN_OLD | `own_old > request.allocated` for any planned assignment (negative `other_alloc`) |
 | E_UNREVIEWED_EXCESS | a request has `target < allocated + delivered` but a live assignment linked to it has `needsReview=false` (backend invariant in `inventory.reconcile`) |
 

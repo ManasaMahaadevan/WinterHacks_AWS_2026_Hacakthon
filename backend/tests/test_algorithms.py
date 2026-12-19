@@ -581,3 +581,178 @@ def test_v16_retryable_flag_distinction() -> None:
     board_schema = load_fixture("fx_transit")
     board_schema["bundles"][0]["version"] = 0
     _assert_invalid(board_schema, "E_VERSION", retryable=False)
+
+
+# =============================================================================
+# Phase 3d: Coordinator board without completed assignments (T1-T4 & negatives)
+# =============================================================================
+
+
+def _completed_delivery_board() -> dict:
+    """Real backend shape after B1 (50 blankets) is fully delivered to A-blanket.
+    Completed assignment is absent from assignments[]; bundle has status='delivered'.
+    """
+    return {
+        "places": [
+            {"id": "C1", "name": "Campus", "role": "collection"},
+            {"id": "A", "name": "Shelter A", "role": "shelter"},
+            {"id": "B", "name": "Shelter B", "role": "shelter"},
+        ],
+        "bundles": [
+            {"id": "B1", "pointId": "C1", "item": "blanket", "quantity": 50, "status": "delivered", "version": 4},
+        ],
+        "requests": [
+            {"id": "A-blanket", "shelterId": "A", "item": "blanket", "target": 50, "allocated": 0, "delivered": 50, "urgency": "high", "version": 4},
+            {"id": "B-blanket", "shelterId": "B", "item": "blanket", "target": 30, "allocated": 0, "delivered": 0, "urgency": "normal", "version": 1},
+        ],
+        "assignments": [],
+        "inventory": [
+            {"item": "blanket", "available": 0, "reserved": 0, "inTransit": 0, "delivered": 50},
+            {"item": "jacket", "available": 0, "reserved": 0, "inTransit": 0, "delivered": 0},
+        ],
+    }
+
+
+def test_v17_t1_completed_delivery_assignment_gone() -> None:
+    board = _completed_delivery_board()
+    snap = _validated(board, scope="coordinator")
+    assert snap.assignments == ()
+    assert snap.inventory[0].delivered == 50
+
+
+def test_v18_t2_new_donation_after_completed_delivery() -> None:
+    board = _completed_delivery_board()
+    board["bundles"].append(
+        {"id": "B2", "pointId": "C1", "item": "blanket", "quantity": 25, "status": "available", "version": 1}
+    )
+    board["inventory"][0]["available"] = 25
+    snap = _validated(board, scope="coordinator")
+    assert len(snap.bundles) == 2
+    assert snap.inventory[0].available == 25
+    assert snap.inventory[0].delivered == 50
+
+
+def test_v19_t3_completed_plus_partial_live_assignment() -> None:
+    board = _completed_delivery_board()
+    board["bundles"].append(
+        {"id": "B2", "pointId": "C1", "item": "blanket", "quantity": 30, "status": "in_transit", "version": 2}
+    )
+    board["requests"][1]["allocated"] = 20
+    board["requests"][1]["delivered"] = 10
+    board["assignments"].append(
+        {
+            "id": "AS2",
+            "bundleId": "B2",
+            "volunteerId": "v1",
+            "status": "in_transit",
+            "needsReview": False,
+            "version": 3,
+            "stops": [{"requestId": "B-blanket", "quantity": 30, "delivered": 10}],
+        }
+    )
+    board["inventory"][0]["inTransit"] = 20
+    board["inventory"][0]["delivered"] = 60  # 50 completed + 10 partial live
+    snap = _validated(board, scope="coordinator")
+    assert len(snap.assignments) == 1
+    assert snap.inventory[0].inTransit == 20
+    assert snap.inventory[0].delivered == 60
+
+
+def test_v20_t4_historical_delivered_plus_overcommitted_live() -> None:
+    board = _completed_delivery_board()
+    board["bundles"].append(
+        {"id": "B2", "pointId": "C1", "item": "blanket", "quantity": 30, "status": "in_transit", "version": 2}
+    )
+    board["requests"][0]["target"] = 60  # delivered 50 + allocated 30 = 80 > 60 (overcommit)
+    board["requests"][0]["allocated"] = 30
+    board["assignments"].append(
+        {
+            "id": "AS2",
+            "bundleId": "B2",
+            "volunteerId": "v1",
+            "status": "in_transit",
+            "needsReview": True,
+            "version": 3,
+            "stops": [{"requestId": "A-blanket", "quantity": 30, "delivered": 0}],
+        }
+    )
+    board["inventory"][0]["inTransit"] = 30
+    board["inventory"][0]["delivered"] = 50
+    snap = _validated(board, scope="coordinator")
+    assert snap.requests[0].delivered == 50
+    assert snap.requests[0].allocated == 30
+
+
+def test_v21_negative_allocated_mismatch() -> None:
+    board = _completed_delivery_board()
+    board["requests"][0]["allocated"] = 5  # no live assignments exist
+    _assert_invalid(board, "E_ALLOC_MISMATCH", retryable=True)
+
+
+def test_v22_negative_inventory_buckets_mismatch() -> None:
+    # available mismatch
+    board = _completed_delivery_board()
+    board["inventory"][0]["available"] = 10
+    _assert_invalid(board, "E_INVENTORY_MISMATCH", retryable=True)
+
+    # reserved mismatch
+    board = _completed_delivery_board()
+    board["inventory"][0]["reserved"] = 10
+    _assert_invalid(board, "E_INVENTORY_MISMATCH", retryable=True)
+
+    # inTransit mismatch
+    board = _completed_delivery_board()
+    board["inventory"][0]["inTransit"] = 10
+    _assert_invalid(board, "E_INVENTORY_MISMATCH", retryable=True)
+
+
+def test_v23_negative_per_item_conservation_broken() -> None:
+    # available + reserved + inTransit + delivered (49) != sum(bundle.quantity) (50)
+    board = _completed_delivery_board()
+    board["inventory"][0]["delivered"] = 49
+    _assert_invalid(board, "E_INVENTORY_MISMATCH", retryable=True)
+
+
+def test_v24_negative_request_delivered_less_than_live_stops() -> None:
+    board = _completed_delivery_board()
+    board["bundles"].append(
+        {"id": "B2", "pointId": "C1", "item": "blanket", "quantity": 30, "status": "in_transit", "version": 2}
+    )
+    board["requests"][1]["allocated"] = 20
+    board["requests"][1]["delivered"] = 5  # live stop already shows 10 delivered
+    board["assignments"].append(
+        {
+            "id": "AS2",
+            "bundleId": "B2",
+            "volunteerId": "v1",
+            "status": "in_transit",
+            "needsReview": False,
+            "version": 3,
+            "stops": [{"requestId": "B-blanket", "quantity": 30, "delivered": 10}],
+        }
+    )
+    board["inventory"][0]["inTransit"] = 20
+    board["inventory"][0]["delivered"] = 60
+    _assert_invalid(board, "E_DELIVERED_MISMATCH", retryable=True)
+
+
+def test_v25_negative_inventory_delivered_ne_sum_request_delivered() -> None:
+    # Conservation holds (50 == 50) but request.delivered sum (40) != inventory.delivered (50)
+    board = _completed_delivery_board()
+    board["requests"][0]["delivered"] = 40
+    _assert_invalid(board, "E_DELIVERED_MISMATCH", retryable=True)
+
+
+def test_v26_negative_live_assignment_missing_bundle_and_duplicate_live() -> None:
+    # Live in_transit assignment with missing bundle
+    board = load_fixture("fx_transit")
+    board["bundles"] = []
+    _assert_invalid(board, "E_MISSING_REF", retryable=False)
+
+    # Two live assignments on one bundle
+    board = load_fixture("fx_transit")
+    a2 = copy.deepcopy(board["assignments"][0])
+    a2["id"] = "AS2"
+    board["assignments"].append(a2)
+    _assert_invalid(board, "E_STATUS_MISMATCH", retryable=True)
+
