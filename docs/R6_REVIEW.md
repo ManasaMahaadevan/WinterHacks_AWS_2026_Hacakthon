@@ -1,6 +1,6 @@
 # R6 Adversarial Review
 
-All test references below are local `pytest` cases under `backend/tests/` executed against DynamoDB Local 3.3.1 (in-memory). Names omit the `backend/tests/` prefix. The provisional nine-route API contract is unchanged. Live AWS behavior remains UNVERIFIED until R3.
+All test references below are local `pytest` cases under `backend/tests/` executed against DynamoDB Local 3.3.1 (in-memory). Names omit the `backend/tests/` prefix. The provisional nine-route API contract is unchanged. Live AWS behavior remains UNVERIFIED and outside R3 Local.
 
 ---
 
