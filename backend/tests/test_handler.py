@@ -108,7 +108,7 @@ def test_permission_matrix(method, path, role, records, monkeypatch, tmp_path):
     if path == "/board":
         assert response["statusCode"] == 200
     elif role in ALLOWED[path] and (path in {"/bundles", "/requests", "/requests/example-id"}
-                                    or path.endswith(("/claim", "/pickup", "/cancel"))):
+                                    or path.endswith(("/claim", "/pickup", "/cancel", "/reallocate"))):
         assert_error(response, 400, "invalid_request")
     elif role in ALLOWED[path]:
         assert_error(response, 501, "not_implemented")

@@ -20,12 +20,19 @@ INPUTS = {
     "pickup": {"expectedVersion"},
     "cancel": {"expectedVersion"},
     "change_need": {"target", "expectedVersion"},
+    "reallocate": {"expectedVersion", "stops"},
 }
 
 
 def parse_fields(action, body):
-    if not isinstance(body, dict) or body.keys() != INPUTS[action]:
+    fields = {"requestId", "quantity", "expectedRequestVersion"} if action == "stop" else INPUTS[action]
+    if not isinstance(body, dict) or body.keys() != fields:
         raise ValueError
+    if action == "reallocate":
+        if not isinstance(body["stops"], list) or not body["stops"]:
+            raise ValueError
+        for stop in body["stops"]:
+            parse_fields("stop", stop)
     for field, value in body.items():
         if field.endswith("Id") and (not auth._required_id(value) or len(value.encode()) > 512):
             raise ValueError

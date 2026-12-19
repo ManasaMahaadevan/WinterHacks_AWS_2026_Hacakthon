@@ -38,6 +38,11 @@ class Conflict(Exception):
     message = "State changed. Refresh and review the current version."
 
 
+class Shortage(Conflict):
+    def __init__(self, amount):
+        self.amount = amount
+
+
 class Unavailable(Exception):
     status = 503
     message = "Storage temporarily unavailable. Retry with the same key."

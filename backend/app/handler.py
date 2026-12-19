@@ -4,9 +4,9 @@ import json
 import re
 
 if __package__:
-    from . import api, auth, claims, database, donations, requests
+    from . import api, auth, claims, database, delivery, donations, requests
 else:
-    import api, auth, claims, database, donations, requests  # SAM packages backend/app as the Lambda root.
+    import api, auth, claims, database, delivery, donations, requests  # SAM packages backend/app as the Lambda root.
 
 
 ROUTES = (
@@ -55,6 +55,8 @@ def write(event, context, action, resource_id):
     store = database.default_store()
 
     def prepare(user):
+        if action == "reallocate":
+            return delivery.reallocate(store, user, resource_id, payload)
         if action == "change_need":
             return requests.change_need(store, user, resource_id, payload)
         if action == "claim":
@@ -92,6 +94,8 @@ def handler(event, _context):
                 return write(event, context, action, resource_id)
         except database.Missing:
             return error_response(404, "not_found", "Resource not found.")
+        except database.Shortage as error:
+            return error_response(409, "conflict", f"Plan exceeds capacity by {error.amount} units. Refresh and revise.")
         except database.Conflict:
             return error_response(409, "conflict", database.Conflict.message)
         except database.Capacity:
