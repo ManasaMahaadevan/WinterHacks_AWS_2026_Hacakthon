@@ -151,3 +151,12 @@ How each part contributes: the **backend transaction** solves the simultaneous c
 - [ ] Evidence split into backend / planner / frontend, all labelled "local, not AWS"
 - [ ] No secrets, no real people or addresses, private master plan not committed
 - [ ] `RVVK` branch changed only with reviewed scope; no touch of `rith`, `mnss`, `main`
+
+---
+
+## 10. Known limitations
+
+- **Removed-destination freshness window:** removed-destination versions are retained in the planner snapshot and re-checked just before submission via `check_freshness`, but a small race window remains between that check and the backend commit. The backend's transactional guards remain the real protection and cannot detect every change since the planner snapshot. Rith agreed to consider a contract extension only if needed after integration.
+- **Pass 2 limit-minimising heuristic:** pass 2 of `propose_redistribution` is a heuristic that ignores urgency and could report `LIMIT_EXCEEDED` when a plan within limits exists; this is relevant only near 30 destinations.
+- **PR02 oracle scope:** the `itertools.product` oracle covers one shelter, at most 4 requests, and small capacities, and does not exercise backend destination limits.
+- **Environment:** all results are against `rith@073e955` on a local backend with DynamoDB Local on macOS; no AWS deployment was tested.

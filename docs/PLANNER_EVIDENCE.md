@@ -1,0 +1,69 @@
+# WarmRoute Planner Verification Evidence (Phase 3e)
+
+- **Date:** 2026-12-19
+- **Backend reference commit (`warmroute-rith`, read-only):** `073e955add99201b0f17bb20ce572d8f6e13fe5b`
+- **Planner commit (`RVVK`):** *(recorded in follow-up commit below)*
+- **Environment:** macOS, Python `3.12.16`, pytest `9.0.2`, JDK 17 (`/opt/homebrew/opt/openjdk@17/bin/java`), DynamoDB Local `3.3.2` (`-inMemory` port `8000`), `local.local_api` (`http://127.0.0.1:3000`)
+- **Reset script:** `../reset_backend.sh` (outside both repos) restarts DynamoDB Local `-inMemory`, re-runs `scripts.setup_local_db` and `scripts.seed_demo`, and reuses the running stateless `local.local_api` process (starting it if absent).
+
+## 1. Unit Suite (integration skipped without `PLANNER_API_URL`)
+
+```text
+$ python -B -m pytest -q backend/tests
+............................................................sssssssssss. [ 60%]
+...............................................                          [100%]
+108 passed, 11 skipped in 0.78s
+```
+
+## 2. Live Integration Runs (3 consecutive runs)
+
+Command:
+```bash
+for run in 1 2 3; do
+  ../reset_backend.sh && PLANNER_API_URL=http://127.0.0.1:3000 python -B -m pytest -v backend/tests/test_planner_integration.py
+done
+```
+
+| Run | Result | Duration |
+|---|---|---|
+| Run 1 | `11 passed` | `19.93s` |
+| Run 2 | `11 passed` | `19.96s` |
+| Run 3 | `11 passed` | `19.53s` |
+
+## 3. Scenario Table (`a–k`)
+
+| Scenario | Test Function | Matrix ID(s) | Planner Functions Exercised | Status |
+|---|---|---|---|---|
+| a | `test_scenario_a_claim_race_and_refresh` | `A08c`, `C01` | `validate_snapshot`, `recommend_claims`, `materialize_claim_body` | PASSED |
+| b | `test_scenario_b_full_demo_flow` | `D01–D05` | `validate_snapshot`, `recommend_claims`, `materialize_claim_body`, `propose_redistribution`, `materialize_reallocate_body` | PASSED |
+| c | `test_scenario_c_partial_delivery_then_reallocate` | `R04`, `R14` | `validate_snapshot`, `propose_redistribution`, `materialize_reallocate_body` | PASSED |
+| d | `test_scenario_d_insufficient_capacity_no_body_no_change` | `R03` | `validate_snapshot`, `propose_redistribution`, `explain_shortage`, `materialize_reallocate_body` | PASSED |
+| e | `test_scenario_e_zero_target_demand_change` | *(no dedicated ID)* | `validate_snapshot`, `recommend_claims` | PASSED |
+| f | `test_scenario_f_stale_versions_flagged_and_rejected` | `F04–F06` | `validate_snapshot`, `propose_redistribution`, `materialize_reallocate_body`, `check_freshness` | PASSED |
+| g | `test_scenario_g_concurrent_demand_change_during_approval` | *(no dedicated ID)* | `validate_snapshot`, `propose_redistribution`, `materialize_reallocate_body` | PASSED |
+| h | `test_scenario_h_blanket_jacket_isolation` | `A06`, `R18` | `validate_snapshot`, `recommend_claims` | PASSED |
+| i | `test_scenario_i_inventory_conservation_every_step` | `D01–D05` | `validate_snapshot`, `recommend_claims`, `propose_redistribution`, `materialize_*` | PASSED |
+| j | `test_scenario_j_planner_and_cli_never_mutate_board` | `X03` | `validate_snapshot`, `recommend_claims`, `propose_redistribution`, `check_freshness`, CLI (`subprocess`) | PASSED |
+| k | `test_scenario_k_validate_snapshot_every_step` | `V17–V20`, `D01–D05` | `validate_snapshot` at all 8 steps including post-delivery & replay | PASSED |
+
+## 4. Mutation Checks (scratch copies; real files verified unchanged)
+
+Real file hashes before and after:
+- `backend/algorithms/redistribution.py`: `sha256=73c87d836fc9...` (unchanged)
+- `backend/algorithms/models.py`: `sha256=f155d0512416...` (unchanged)
+
+| Mutant | Unit Suite (Phase 3b) | Live Integration Suite (Phase 3e) |
+|---|---|---|
+| M1: ignore shortage (`READY`) | CAUGHT (`7 failed, 41 passed`) | CAUGHT (`1 failed, 10 passed` — `test_scenario_d`) |
+| M2: drop `own_old` correction | CAUGHT (`21 failed, 27 passed`) | CAUGHT (`7 failed, 4 passed` — `b, c, f, g, i, j, k`) |
+| M3: ignore delivered history (`load = bundle.quantity`) | CAUGHT (`6 failed, 42 passed`) | CAUGHT (`1 failed, 10 passed` — `test_scenario_c`) |
+| M4: freshness ignores removed destinations | CAUGHT (`2 failed, 46 passed`) | CAUGHT (`1 failed, 10 passed` — `test_scenario_f`) |
+| M5: validator requires `request.delivered == live` | CAUGHT (`5 failed, 47 passed`) | CAUGHT (`1 failed, 10 passed` — `test_scenario_k`) |
+
+## 5. Findings
+None. No planner bugs and no backend/contract disagreements were observed.
+
+## 6. Remaining `NOT RUN` Items
+- Matrix rows `C02+`, `I*` beyond the scenarios above.
+- P1 optional modules (`distance`, `routing`, `weather`, maps).
+- AWS deployment (all results are local DynamoDB Local on macOS).

@@ -524,3 +524,12 @@ All subcommands emit canonical JSON containing `status`, `reasons`, `stops`, `sh
 ```json
 {"advisory":[],"captured":{"assignment":["AS1",3],"bundle":["B1",3],"involvedRequests":["A-blanket","B-blanket"],"requests":[["A-blanket",3],["B-blanket",1]]},"changes":[],"inputFingerprint":"213245067cfae013b658f471ff15d54f1533d2aa8379dbfcd9bc827cf6f5ea11","intentFingerprint":"f58bf3b1fc4d867ffc8a30a6a3acceb60c20b40d3e7586eb1fa974e527d44244","reasons":[],"recomputeRequired":false,"removed":[],"shortage":0,"status":"FRESH","stops":[]}
 ```
+
+---
+
+## 12. Known limitations
+
+- **Removed-destination freshness window:** removed-destination versions are retained in the planner snapshot and re-checked just before submission via `check_freshness`, but a small race window remains between that check and the backend commit. The backend's transactional guards remain the real protection and cannot detect every change since the planner snapshot. Rith agreed to consider a contract extension only if needed after integration.
+- **Pass 2 limit-minimising heuristic:** pass 2 of `propose_redistribution` is a heuristic that ignores urgency and could report `LIMIT_EXCEEDED` when a plan within limits exists; this is relevant only near 30 destinations.
+- **PR02 oracle scope:** the `itertools.product` oracle covers one shelter, at most 4 requests, and small capacities, and does not exercise backend destination limits.
+- **Environment:** all results are against `rith@073e955` on a local backend with DynamoDB Local on macOS; no AWS deployment was tested.
