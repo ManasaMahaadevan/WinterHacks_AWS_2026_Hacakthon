@@ -77,3 +77,35 @@ Automated scan of `docs/PLANNER_TEST_MATRIX.md` IDs against `backend/tests/test_
   - `P01 P02 P03 P04 P05 P06 P07 P08` — P1 optional modules (`distance`, `routing`, `weather`, maps) deferred
   - `V3 V4 V6` — phase gate rows in the matrix
 - **Not tested:** AWS deployment (all results are local DynamoDB Local on macOS).
+
+---
+
+## 7. Phase 4b Live Concurrency, Retry, Authorization & Parallel Item Results
+
+- **Date:** 2026-12-19
+- **Backend reference:** `rith@073e955add99201b0f17bb20ce572d8f6e13fe5b`
+- **Unit suite (without `PLANNER_API_URL`):** `140 passed, 21 skipped in 1.82s`
+- **Full live suite (3 consecutive runs, `test_planner_integration.py` + `test_planner_integration_extra.py`, reset before each run):**
+  - Run 1: `21 passed in 33.57s`
+  - Run 2: `21 passed in 33.75s`
+  - Run 3: `21 passed in 34.12s`
+
+| ID | Status | Evidence / Note |
+|---|---|---|
+| `C02` | PASSED | `test_c02_reallocate_vs_demand_edit` — backend `409`, board unchanged, `check_freshness` = `STALE_SNAPSHOT` |
+| `C03` | PASSED | `test_c03_reallocate_vs_receipt` — backend `409` after receipt moved assignment version |
+| `C04` | PASSED | `test_c04_other_assignment_consumes_b_capacity` — backend `409`, no partial write, conserved (`80` blankets) |
+| `C05` | PASSED | `test_c05_new_destination_version_changed` — backend `409`, state unchanged |
+| `C06` | PASSED | `test_c06_removed_destination_changed_before_commit` — `check_freshness` flags `STALE_SNAPSHOT`; observed backend returns `409` because `PATCH target 0->1` also bumps the linked assignment version while `A` is overcommitted |
+| `C07` | PASSED | `test_c07_assignment_version_changed` — backend `409` |
+| `C08` | PASSED | `test_c08_two_coordinators_approve_different_plans` — `[200, 409]`, conserved |
+| `C09` | NOT RUN | MNSS browser UI test (requires renewed explicit approval in UI) |
+| `I01` | PASSED | `test_i01_i02_i03_i05_idempotency_and_retries` — identical replay returns same `200` body |
+| `I02` | PASSED | `test_i01_i02_i03_i05_idempotency_and_retries` — same key with different body returns `409` |
+| `I03` | PASSED | `test_i01_i02_i03_i05_idempotency_and_retries` — simulated lost reply + retry = single commit |
+| `I04` | NOT RUN | Transient DynamoDB `503` overlap fault injection not simulated in local harness |
+| `I05` | PASSED | `test_i01_i02_i03_i05_idempotency_and_retries` — refresh then new key succeeds |
+| `I06` | PASSED | `test_i06_authorization_and_non_coordinator_boards` — volunteer/manager reallocate `403`; manager board `E_REDACTED`; volunteer board `INVALID_SNAPSHOT` |
+| `I07` | NOT RUN | MNSS frontend UI error-handling matrix |
+| `I08` | NOT RUN | Runtime credential/network isolation check for planner process (static AST check `X01` already passes) |
+| `D06` | PASSED | `test_d06_jackets_parallel_to_blankets` — independent ledgers (`blanket=50 available`, `jacket=20 delivered`) |
