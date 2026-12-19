@@ -63,7 +63,17 @@ Real file hashes before and after:
 ## 5. Findings
 None. No planner bugs and no backend/contract disagreements were observed.
 
-## 6. Remaining `NOT RUN` Items
-- Matrix rows `C02+`, `I*` beyond the scenarios above.
-- P1 optional modules (`distance`, `routing`, `weather`, maps).
-- AWS deployment (all results are local DynamoDB Local on macOS).
+## 6. Remaining `NOT RUN` Items (exact matrix ID comparison)
+
+Automated scan of `docs/PLANNER_TEST_MATRIX.md` IDs against `backend/tests/test_*.py`:
+- **Total IDs parsed:** `139`
+- **Matched by name/tag in test files (`90`):** `A01–A14`, `C01`, `D01`, `D05`, `F01–F09`, `PR01–PR05`, `R01–R10`, `R12–R15`, `R18–R26`, `V01–V26`, `X01–X04` (plus gate labels `V1`, `V2`).
+- **Covered by combined test functions (not individually named):** `R11` (`test_r10_and_r11_other_assignment_and_own_old`), `R16`, `R17` (`test_r15_r16_r17_unique_positive_int_stops`), `D02–D04` (`test_scenario_b_full_demo_flow`).
+- **Genuinely `NOT RUN` (no dedicated test in this repo):**
+  - `C02 C03 C04 C05 C06 C07 C08 C09` — additional concurrency/approval matrix cases beyond `C01` and scenario `g`
+  - `D06` — additional demo variant not yet automated
+  - `I01 I02 I03 I04 I05 I06 I07 I08` — additional retry/auth/error-handling matrix cases
+  - `M01–M15` — full standalone mutation runner (`check_planner_mutations.py`) not created; only `M1–M5` were run in scratch copies
+  - `P01 P02 P03 P04 P05 P06 P07 P08` — P1 optional modules (`distance`, `routing`, `weather`, maps) deferred
+  - `V3 V4 V6` — phase gate rows in the matrix
+- **Not tested:** AWS deployment (all results are local DynamoDB Local on macOS).
