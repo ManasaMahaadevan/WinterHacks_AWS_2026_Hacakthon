@@ -300,3 +300,19 @@ Targets: all M-rows CAUGHT, or EQUIVALENT with written justification. Any NOT CA
 | V6 | D01–D06 with split evidence (backend / planner / frontend), all labelled local |
 
 Critical blockers from the brief map to: double claim (C01), inventory loss (D01, R19b, PR04), incomplete snapshot (V11, V12), vanishing delivered history (R13, M07), shortage committed (R03, D05, F02), stale accepted (F03–F08), planner writes (X03), cloud claim from local run (evidence note).
+
+---
+
+## 17. Status Alignment (`RVVK` tested code `de680a9` vs `docs/PLANNER_EVIDENCE.md`)
+
+- **PASSED (unit & property):** `A01–A08b`, `A08d`, `A09–A14`, `V01–V30`, `R01–R26` (`R11` in `test_r10_and_r11_other_assignment_and_own_old`; `R16`, `R17` in `test_r15_r16_r17_unique_positive_int_stops`), `F01–F09`, `PR01–PR05`, `X01`, `X02`, `X04`.
+- **PASSED (live HTTP integration against `rith@073e955`):** `A08c`, `C01–C08`, `D01–D06` (`D02–D04` covered inside `test_scenario_b_full_demo_flow` / `test_scenario_c_partial_delivery_then_reallocate`), `I01–I03`, `I05`, `I06`, `X03`.
+- **Mutation checks (scratch copies, 9/9 caught):** `M1–M5`, `P0-1`, `P0-2`, `P1-3`, `P1-4`.
+- **NOT RUN:**
+  - `C09`, `I07` — MNSS browser UI tests
+  - `I04` — transient DynamoDB `503` fault injection
+  - `I08` — runtime credential/network isolation check (static AST check `X01` passed)
+  - `P01–P08` — P1 optional modules (`distance`, `routing`, `weather`, maps) deferred
+  - `M01–M15` — full standalone mutation runner (`check_planner_mutations.py`) not created
+  - `V3`, `V4`, `V6` — phase gate rows in `RVVK.md`, not individual pytest functions
+  - AWS deployment (all results are local DynamoDB Local `3.3.2` on macOS)
