@@ -12,22 +12,33 @@ Branch `rith` · Winter Hacks 2026
 ```text
 backend/
   app/
+    __init__.py      Package marker
+    api.py           Wire projections, board scoping and input validation
     handler.py       Route dispatch and responses
     auth.py          Role, shelter and assignment checks
-    database.py      DynamoDB reads and transactions
-    inventory.py     Inventory rules
-    donations.py     Donation registration
-    requests.py      Shelter requests and demand changes
+    database.py      DynamoDB reads, idempotency and transactions
+    inventory.py     Inventory rules and reconciliation
+    donations.py     Donation and request registration
+    requests.py      Shelter demand changes and review flagging
     claims.py        Claim, pickup and cancellation
     delivery.py      Redistribution and receipts
   requirements.txt   Pinned local dependencies
-  tests/             Backend unit and integration coverage
-docs/DEMO.md         Demo guide
+  tests/             Unit, integration, race, randomized, matrix and mutation suites
+    fixtures/        Saved fictional regression traces (seed32_step69_trace.json)
+scripts/
+  setup_local_db.py  Loopback DynamoDB Local table setup
+  seed_demo.py       Atomic fictional demo fixture bootstrap
+docs/
+  DEMO.md            Demo guide and teammate review note
+  R5_REVIEW.md       R5 adversarial guard review and mutation results
+  R6_REVIEW.md       R6 adversarial guard review, 70-mutation table and seed 32 resolution
+  DEVIATIONS.md      Deliberate deviations from the master plan
+  R3_PLAN.md         Live AWS deployment plan, cost drivers, live checks and teardown
 examples/            Shared fictional fixtures
 template.yaml        AWS SAM infrastructure
-openapi.yaml         Shared API contract
-README.md            Project setup and usage
-PROGRESS.md          Phase handoff and evidence
+openapi.yaml         Shared API contract (provisional draft)
+README.md            Project setup, local verification and status
+PROGRESS.md          Phase handoff, verification history and open items
 .env.example         Local configuration placeholders
 .gitignore           Local artifact exclusions
 ```

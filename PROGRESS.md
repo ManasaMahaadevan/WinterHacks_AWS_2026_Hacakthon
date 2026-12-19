@@ -1,127 +1,85 @@
-# WarmRoute progress
+# WarmRoute Progress
 
-## Current phase
+## Current Phase & Status
 
-R6 checkpoint 1. Rith approved the design and confirmed GPT-6.3 Astra, Medium. The reconstructed API is provisionally frozen pending MNSS and RVVK review.
+- **Current phase:** **R6 complete locally** (including Checkpoint 2, Seed 32 ledger resolution, 7b matrix audit, 7c 70-mutation suite, and 7d documentation).
+- **Next phase:** **R3 (live AWS deployment & verification)** — **BLOCKED** pending Rith's written approval and R3 prerequisites (`docs/R3_PLAN.md`). No AWS commands have been executed and nothing has been deployed.
+- **Contract status:** Provisionally frozen draft (`openapi.yaml`), **not yet confirmed** by MNSS or RVVK.
 
-## Decisions
+## Model Used Per Phase
 
-- Rith approved WarmRoute as the project name and Rith (V. Nagarithwik) as the display name.
-- Rith authorized reconstruction of the missing team kit. The API, response shapes and fictional fixtures remain drafts for MNSS and RVVK review. The paste-ready review note is in [the demo guide](docs/DEMO.md).
-- Rith approved whole-bundle claims and the zero-target correction. Creation requires a positive target. Updates and returned request targets allow zero. Updates below delivered quantity return 400.
-- Order is R0 → R1 → R2 → R4 → R5 → R6 → R3 → R7 → final audit → submission. Live AWS work requires Rith's written approval.
+| Phase | Agent / Model | Scope |
+|---|---|---|
+| R0 – R6 Checkpoint 1 & early Checkpoint 2 (`..58ad65d`) | OpenAI Codex / GPT-6.3 Astra (Medium) | Draft contract reconstruction, SAM scaffold, auth, DynamoDB model, all 9 routes, R5 mutations, R6 Checkpoint 1, initial R6 races & demo/randomized tests |
+| R6 Checkpoint 2 Seed 32, 7b Matrix Audit & 7c Mutations (`08edb83..546be39`) | Antigravity / Gemini Neon (High) | Step 0 Seed 32 proof, footprint-aware independent ledger, all 12 concurrent pair types, 8 ledger meta-tests, permanent seed 32 regression, 7b matrix gap tests, 7c 70-mutation data-driven runner |
+| R6 Section 7d Documentation & RC-08 Defensive Test | Antigravity / Orchestrator (Neon High) | `docs/R6_REVIEW.md`, `docs/DEVIATIONS.md`, `docs/R3_PLAN.md`, `README.md`, `PROGRESS.md`, `Rithvik.md`, defensive RC-08 test |
 
-## R0 verification on 2026-12-18
+## Decisions Made (and by Whom)
 
-- Passed locally via Python 3.12 `runpy`: all three draft tests in `backend/tests/test_draft_contract.py`. They check the nine-route count and write idempotency headers, zero-target schema and fixture expectations, and the demo fixture ledger.
-- Passed locally: `D:/tools_for_aws/venvs/warmroute/bin/python.exe -m pip --disable-pip-version-check check` returned "No broken requirements found." The same interpreter ran `-m pytest -q backend/tests` with 3 passed in 0.02s.
-- Passed locally in the workspace sandbox: `D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q backend/tests` returned 3 passed in 0.01s. A run with pytest's cache enabled also passed, with a cache write warning.
-- Passed locally using the SAM runtime's PyYAML and jsonschema: OpenAPI loads as YAML, the board and legal zero-target fixtures validate against their schemas, and a zero-target creation body fails the creation schema.
-- Passed locally: `java -Djava.library.path=<DynamoDBLocal_lib> -jar DynamoDBLocal.jar -version` returned `3.3.1`. An ad hoc boto3 check started the JAR with `-inMemory -sharedDb -disableTelemetry -port <local-port>`, committed a conditional write and verified with a consistent read that a failed two-item transaction left no partial write. The initial check timed out during startup; the retry waited for readiness and passed. Java 25 warned about native access but completed the check.
-- Passed locally: `git diff --cached --check` for the draft contract commit. `git check-ignore` matched `.env`, `.aws/config`, `.aws-sam/build/example.db`, `node_modules/demo` and `.venv/demo`.
-- Unverified in R0: team agreement, live AWS, and application behavior. The zero-target runtime check belongs to R6.
+- **Rith:** WarmRoute as project name; Rith (V. Nagarithwik) as display name; fictional data only; authorized reconstruction of missing team kit as a draft for MNSS/RVVK review.
+- **Rith:** Whole-bundle initial claims; zero-target correction (`POST /requests` requires `target >= 1`; `PATCH /requests/{id}` and returned `Request` allow `0`; below `delivered` returns `400`).
+- **Rith:** Execution order `R0 → R1 → R2 → R4 → R5 → R6 → R3 → R7 → final audit → submission` (no early exploratory AWS deploy; every AWS command requires written approval).
+- **Rith:** Cognito access tokens (`token_use == "access"`), single recognized group matching active `USER#<sub>` record, server-owned `shelterIds`, composite single-table keys (`BOARD#DEMO`, `ACTIVE#`, `RECEIPT#` under `ASSIGNMENT#`, `EVENT#`), 7-day code-checked idempotency, bounded transactions (30 affected, 80 board records, 32 KiB record, 100 actions / 4 MiB).
+- **Rith:** Option B for pre-pickup demand reduction (keeps reservations, flags `needsReview=true` on reserved and in-transit assignments, blocks pickup/receive with `409`, allows authorized cancel before pickup; reviewed reservations stay blocked until cancel and reclaim; no auto-expiry; `reservedAt` stays internal; failed reallocation preserves state and never sets `needsReview`; no new API fields).
+- **Rith:** Approved ledger-only fix for Seed 32 Step 69 after root-cause evidence, plus expanding the randomized generator to all 12 concurrent pair types, and using `--basetemp=D:/tools_for_aws/pytest-tmp` on this Windows machine (recorded in docs/PROGRESS, not repo config; do not modify `C:\Users\sridh\AppData\Local\Temp\pytest-of-sridh`).
 
-## R1 verification on 2026-12-18
+## Passed Local Verification History (LOCAL ONLY — No AWS)
 
-| Check | Command and local result |
+| Phase & Date | Command & Local Result |
 |---|---|
-| Handler and draft tests | `D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q backend/tests` → 26 passed. All nine routes were exercised as side-effect-free 501 stubs. Tests also checked 404, 405 plus `Allow`, JSON shape and a malformed event. |
-| Package build | `sam build --template-file template.yaml --no-cached` → Build Succeeded. SAM copied source without runtime dependencies and generated `.aws-sam/build/template.yaml`. |
-| SAM lint | `sam validate --lint --template-file template.yaml` → valid SAM Template. |
-| Artifact inspection | Compared the nine SAM method/path pairs with the draft and checked authorizer inheritance. `.aws-sam/build/WarmRouteFunction` contained exactly the nine app modules. Imported its handler directly and confirmed `GET /board` returned 501. |
+| **R0** (2026-12-18) | Draft contract tests (`3 passed`), `pip check` clean, OpenAPI + fixture JSON schema validation, DynamoDB Local 3.3.1 transactional rollback smoke check, `.gitignore` checks. |
+| **R1** (2026-12-18) | `pytest backend/tests` → `26 passed`; `sam build --no-cached` → `Build Succeeded`; `sam validate --lint` → valid SAM Template; artifact check verified 9 routes + 9 modules. |
+| **R2** (2026-12-18) | `pytest backend/tests` → `96 passed in 0.46s`; `sam build` + `sam validate --lint` passed; artifact verified missing claims return `401`. |
+| **R4** (2026-12-18) | `pytest backend/tests -s` → `116 passed in 16.18s` against DynamoDB Local 3.3.1; `setup_local_db` and `seed_demo` (`created`, then `preserved`) verified; `sam build` + `sam validate --lint` passed. |
+| **R5** (2026-12-18) | `pytest backend/tests -s` → `140 passed in 43.18s` (50/50 two-volunteer races: `[200, 409]`, `['ConditionalCheckFailed', 'None']`); `check_mutations.py` → `7/7 CAUGHT`, source byte-identical; `sam build` + `sam validate --lint` passed (`10` packaged modules). See `docs/R5_REVIEW.md`. |
+| **R6 CP1** (2026-12-19) | `pytest backend/tests -s` → `153 passed in 51.67s`; IAM policy comparison matched all 8 key prefixes (`GetItem`, `Query`, `TransactGetItems`, `TransactWriteItems`); read counts bounded (`change_need` 7 reads / 1–30 items; `reallocate` 5 reads / 3–61 items; `receive` 7 reads / 3–32 items); `sam build` + `sam validate --lint` passed. |
+| **R6 CP2 / Seed 32** (2026-12-19) | Step 0 proof (`CancellationReasons` failed ONLY on 2 shared `ASSIGNMENT#` items; loser zero writes; same-key retry returned `200` and reconciled). Footprint-aware independent ledger + all 12 concurrent pair types + 8 ledger meta-tests + scratch `change_need` mutation caught + permanent seed 32 trace (`backend/tests/fixtures/seed32_step69_trace.json`). Full suite with `--basetemp=D:/tools_for_aws/pytest-tmp` → **`193 passed in 449.72s`** (50 seeds, 5,500 primary ops, 500 concurrent pairs: `474` serial, `26` legal_conflict, `0` failures). |
+| **R6 7b & 7c** (2026-12-19) | Audited `C01–C20`, `A01–A30`, `R01–R28`; added 23 tests in `backend/tests/test_r6_matrix.py`. `& D:/tools_for_aws/venvs/warmroute/bin/python.exe -B backend/tests/check_r6_mutations.py` → **`70 mutations: CAUGHT=68, NOT CAUGHT=0, EQUIVALENT=2 (RA-18a, RC-08), UNVERIFIED=0`** (`1m41s`, scratch dirs removed, `backend/app/*.py` byte-identical). Full suite (`--basetemp=D:/tools_for_aws/pytest-tmp`) → **`216 passed in 257.31s`** (50 seeds, 5,500 primary ops, 500 pairs: `469` serial, `31` legal_conflict, `0` failures). |
+| **R6 7d** (2026-12-19) | Added defensive RC-08 corrupted-manifest test (`test_rc08_corrupted_assignment_delivered_quantity_rejected`, passed in `5.75s`). Authored `docs/R6_REVIEW.md`, `docs/DEVIATIONS.md`, `docs/R3_PLAN.md`; updated `README.md`, `PROGRESS.md`, `Rithvik.md`. Final full suite run recorded below (post-commit verification). |
 
-The first SAM run passed build and lint but could not write its update metadata to the Windows profile. The rerun redirected SAM's CLI cache to the ignored `.aws-sam/sam-cli-cache` directory, seeded the version-check timestamp to skip the PyPI update lookup, and disabled telemetry and EC2 metadata lookup. It passed without the profile warning. No AWS account, deployment or API calls were used.
+## Failed & Fixed
 
-The draft fixes the nine method/path pairs and JSON error fields `code` and `message` for the scaffold. Changes to methods or paths require coordinated edits to `openapi.yaml`, the handler dispatch, SAM events and tests. Changes to the error envelope affect the handler, tests and MNSS client. Business payload changes affect the eventual MNSS client and RVVK planner integration. The R1 handler only uses the event path and method.
+1. **Seed 32 Step 69 randomized failure (2026-12-19):** Two concurrent `change_need` calls on different requests sharing two in-transit assignments produced `(200, 409)` due to optimistic version checks on the shared assignments. Proven to be a **reference-ledger defect**, not a backend bug (Step 0). Fixed with an independent footprint-aware ledger (`test_r6_randomized.py`, `test_r6_races.py`), 8 meta-tests, scratch mutation check, and permanent trace fixture (`fixtures/seed32_step69_trace.json`). Note: concurrent pair outcomes vary with thread timing (`474/26` vs `469/31`), so any failing seed must be reproduced from its saved trace, not by rerunning.
+2. **Seven masked guards on initial R6 mutation run (2026-12-19):** First `check_r6_mutations.py` run returned `CAUGHT=61, NOT CAUGHT=7, EQUIVALENT=2` (`RA-02`, `RA-03`, `RA-06`, `RA-10`, `RC-05`, `RC-06`, and `INF-02` where `test_handler.py`'s inactive user fixture omitted `"sub"`). Added 7 targeted controlled-inconsistency tests in `test_r6_matrix.py`; rerun achieved `CAUGHT=68, NOT CAUGHT=0, EQUIVALENT=2, UNVERIFIED=0`.
+3. **Windows `tmp_path` ACL error (2026-12-19):** Running pytest without `--basetemp` failed 36 `tmp_path` tests in `test_handler.py` with `WinError 5` on `C:\Users\sridh\AppData\Local\Temp\pytest-of-sridh`. Resolved cleanly without modifying system temp by passing `--basetemp=D:/tools_for_aws/pytest-tmp` on every pytest run.
 
-Unverified: live Cognito sign-in, gateway JWT enforcement and gateway responses, business authorization and browser CORS, IAM behavior on AWS, and all application inventory transactions. The Lambda role permits logging to its own seven-day log group. DynamoDB permissions and the table key design are pending R4.
+## Local Toolchain
 
-## R2 verification on 2026-12-18
+- Python 3.12.12 venv at `D:/tools_for_aws/venvs/warmroute/bin/python.exe` (pip 25.0.1, boto3 1.42.0, pytest 9.0.2; pinned hashes in `backend/requirements.txt`).
+- Java 25.0.1 + DynamoDB Local 3.3.1 at `D:/tools_for_aws/dynamodb-local-2026-07-31/DynamoDBLocal.jar` (Java prints harmless native-access warning).
+- AWS CLI 2.32.0 (`D:/tools_for_aws/aws-cli-2.32.0`) — **credentials NOT configured**.
+- SAM CLI 1.150.0 (`D:/tools_for_aws/sam-cli-1.150.0`); Docker not used.
 
-- Rith approved identity from verified access-token claims, one recognized Cognito group matching an active server record, and record-based shelter membership. Authorization runs before all nine stubs. The handler checks assignment ownership and looks up receipt destinations through stored stops and requests.
-- Current record assumptions for R4 review are `pk`, `USER#<sub>` with Boolean `active`, `role` and a `shelterIds` list, `REQUEST#<id>` with `shelterId`, and `ASSIGNMENT#<id>` with `volunteerId` and `stops[].requestId`. The execution role can read only these key prefixes using GetItem. Later writes must recheck mutable authorization and resource state in their transactions.
-- Local `D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q backend/tests` returned 96 passed in 0.46s with simulated gateway claims and an in-memory table double. Coverage includes the role matrix, claim formats, identity spoofing, ownership, and redaction on failure.
-- Local `sam build --template-file template.yaml --no-cached` returned Build Succeeded. The package uses runtime boto3. Local `sam validate --lint --template-file template.yaml` returned valid SAM Template. The artifact contained nine application modules, matched all nine JWT-protected routes, and returned 401 without claims.
-- Open for MNSS confirmation: public SRP login, access tokens with one-hour lifetime, default refresh lifetime, localhost port 5173 and the eventual exact Amplify origin. RVVK's planner interface remains deferred.
-- UNVERIFIED until R3: live Cognito login and group representation, gateway client_id matching, IAM and browser preflight. No live commands or test-user creation. Board filtering and inventory operations remain stubs.
+## UNVERIFIED (Never Claim Until Run Live / Confirmed)
 
-## Local toolchain
+- Live AWS deployment, CloudFormation change set, and `sam delete` teardown
+- Real Cognito SRP login, access-token claim shape, and API Gateway JWT `client_id` vs `aud` behavior
+- Real API Gateway `401`/`403`, deployed IAM `dynamodb:LeadingKeys` enforcement, and browser CORS preflight
+- True cloud concurrency isolation and native AWS `TransactionConflict` retries
+- Lambda cold/warm latency and 5-second timeout budget
+- Physical DynamoDB TTL cleanup on `expiresAt`
+- Amplify Hosting integration, browser/mobile UX, and teammate agreement from MNSS and RVVK
 
-- Existing MSYS2 Python 3.12.12 at `C:/msys64/ucrt64/bin/python3.12.exe`. The external WarmRoute environment is under `D:/tools_for_aws/venvs/warmroute` and uses `bin/python.exe`.
-- The environment has pip 25.0.1, boto3 1.42.0 and pytest 9.0.2. All installed Python dependencies and wheel hashes are recorded in [backend/requirements.txt](backend/requirements.txt). The wheels were verified and installed from `D:/tools_for_aws/downloads/warmroute-wheels` with `--no-index --no-cache-dir --require-hashes`.
-- Existing Java 25.0.1 passed `java -version`. No JDK installation was needed.
-- DynamoDB Local 3.3.1 is at `D:/tools_for_aws/dynamodb-local-2026-07-31/DynamoDBLocal.jar`. The dated archive matched Amazon's published SHA-256 checksum.
-- AWS CLI 2.32.0 is at `D:/tools_for_aws/aws-cli-2.32.0/Amazon/AWSCLIV2/aws.exe`. The MSI's Amazon Authenticode signature was valid. Administrative extraction with `msiexec.exe /a` unpacked files to the approved directory without requesting elevation. `aws.exe --version` reported `aws-cli/2.32.0 Python/3.13.9 Windows/11 exe/AMD64`.
-- SAM CLI 1.150.0 is at `D:/tools_for_aws/sam-cli-1.150.0/PFiles64/Amazon/AWSSAMCLI/bin/sam.cmd`. The MSI matched the published SHA-256 and was unpacked with `msiexec.exe /a`. Running that launcher with `--version` and telemetry disabled reported `SAM CLI, version 1.150.0`.
-- No cloud commands, credential configuration, global PATH changes, Docker changes or admin elevation.
+## Open Contract Items (Provisionally Frozen Draft — Silence Is NOT Agreement)
 
-## R4 verification on 2026-12-18
+- **MNSS:**
+  - Confirm board fields per role, volunteer identity redaction, scoped receipt assignment projection (own stops only), zero-target UI, `needsReview` display and blocking of pickup/receive, Cognito SRP login with access tokens, and exact Amplify HTTPS origin for CORS.
+  - Keep the **same** `Idempotency-Key` and unchanged payload until a receipt outcome is known (a new key with a new version can legitimately record a second partial receipt).
+  - **Overlapping demand changes (seed 32 step 69 regression trace in `backend/tests/fixtures/seed32_step69_trace.json`):** Overlapping demand changes on requests that share assignments can return a legitimate `409`; the client should refresh and retry with the same idempotency key.
+- **RVVK:**
+  - Confirm planner handoff format, units, full remaining-load coverage, own-commitment exclusion from capacity, retained delivered history, partial stops, shortage representation, and **versions for removed requests in the planner snapshot** (the backend currently guards removed requests using its own strong read version; detecting earlier planner staleness requires a contract change).
+- **Proposed OPTIONAL additive contract gap (NOT implemented — awaiting Rith + MNSS + RVVK decision):**
+  - The master plan expects coordinates on `PLACE` records (needed for RVVK Haversine distance and maps), whereas `openapi.yaml`, `examples/board.json`, and `backend/app/api.py` currently expose only `id`, `name`, `role`.
+  - **Proposal:** Optional additive `latitude` (`-90..90`) and `longitude` (`-180..180`) fields on `Place`.
+  - **Files touched if approved:** `openapi.yaml`, `examples/board.json`, `backend/app/api.py`, `scripts/seed_demo.py`, `backend/tests/test_draft_contract.py`, `backend/tests/test_success.py`.
+  - **Estimated cost:** Low (additive wire fields only; no change to inventory, versions, idempotency, or transaction semantics).
 
-Rith approved the composite-key design, bounded transactions, seven-day expiry, private R3 user mapping, local seed and immutable events for all eight writes. README.md documents the membership-only directory and event partitions.
+## Branch & Commit State
 
-- Local `D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q backend/tests -s --tb=short` reported `116 passed in 16.18s`. DynamoDB Local reported 3.3.1, in memory, port 64904. Command tests printed `scripts.setup_local_db Local demo table ready`, `scripts.seed_demo created`, then `scripts.seed_demo preserved`. A separate test changed stock before reseeding and verified preservation.
-- Database tests exercised conditional rollback and 409, a missing table returning a safe 503, concurrent independent reservations, same-key replay, authenticated replay after state changes, expiry, receipts, events and active links. These are test-only write sets. Authorized API calls still reach 501 stubs.
-- Local `sam build --template-file template.yaml --no-cached` returned Build Succeeded. `sam validate --lint --template-file template.yaml` returned valid SAM Template. The package check printed `PASS: nine protected SAM events, nine packaged modules, missing claims return 401`.
-- Initial regression failure from a test double missing TableName was fixed. The Java launcher left three child servers running. All were stopped and the fixture now launches the JVM directly. No Java processes remained after the final run. Java 25 emitted a native-access warning.
-- UNVERIFIED: native TransactionConflict reproduction (retry and exhaustion tested with injected reasons), physical TTL cleanup, API-level races, deployed IAM, Cognito, live AWS and browser behavior.
+- Branch: `rith` (local commits only; agent never pushes).
+- At start of 7d: `HEAD = origin/rith = remote refs/heads/rith = 546be39022cc630e6e8a81d2d2df79db40a4e409`.
+- Section 7d adds local commits for the defensive RC-08 test and documentation updates (`docs/R6_REVIEW.md`, `docs/DEVIATIONS.md`, `docs/R3_PLAN.md`, `README.md`, `PROGRESS.md`, `Rithvik.md`).
 
-## R5 local verification on 2026-12-18
+## Exact Next Step
 
-Local commits on `rith` cover board reads (304ad30), registration (cf2c71d), transitions (259130e) and adversarial verification (669ae8b). See the [guard review and commands](docs/R5_REVIEW.md).
-
-```text
-Port: 62793
-InMemory: true
-Version: 3.3.1
-50 two-volunteer races: one 200 and one 409 each
-Observed cancellation codes: ['ConditionalCheckFailed', 'None']
-140 passed in 43.18s
-All seven scratch copies removed. Application source is byte-identical.
-requirements.txt file not found. Continuing the build without dependencies.
-Build Succeeded
-D:\BlanketRun\template.yaml is a valid SAM Template
-PASS: nine protected SAM events, ten packaged modules, missing claims return 401
-```
-
-Java warned about native access. SAM packages app sources only and relies on runtime boto3. Native TransactionConflict, deployed IAM, runtime dependencies, physical TTL cleanup, browser and live AWS behavior remain UNVERIFIED. No AWS operations or push.
-
-## R6 checkpoint 1 on 2026-12-19
-
-Started on rith at 7c17a3f6e1698ab20cf9fc16fa206a059c1f5995. The local origin/rith before and after git fetch origin matched FETCH_HEAD at 3751e6b10dd0d2be7f2d63e1cac3d1826c54f9c2. Rith attributed the earlier pushes to himself or his IDE. No push during R6.
-
-Local `& D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q --tb=short backend/tests -s` ran against DynamoDB Local 3.3.1 on port 59277. Selected output follows.
-
-```text
-50 two-volunteer races: one 200 and one 409 each
-Observed cancellation codes: ['ConditionalCheckFailed', 'None']
-153 passed in 51.67s
-```
-
-The success matrix verifies all allowed role/route pairs. The IAM comparison observes actual local API parameters and maps transaction operations to enclosed IAM actions. No UpdateItem or BatchGetItem was used. Transactional replacements use PutItem.
-
-| Handler | Read calls at 1 / 10 / 30 | Items in its single TransactGetItems at 1 / 10 / 30 |
-| --- | --- | --- |
-| Change demand | 7 / 7 / 7 | 1 / 10 / 30 |
-| Reallocate | 5 / 5 / 5 | 3 / 21 / 61 |
-| Receive | 7 / 7 / 7 | 3 / 12 / 32 |
-
-Counts include authorization and idempotency reads for first attempts and one Query page for demand changes. Retries and extra pages add calls. At 31 linked assignments demand changes were rejected before the transaction read.
-
-Local SAM 1.150.0 `build --template-file template.yaml --no-cached`, `validate --lint --template-file template.yaml` and artifact comparison returned the following output.
-
-```text
-requirements.txt file not found. Continuing the build without dependencies.
-Build Succeeded
-D:\BlanketRun\template.yaml is a valid SAM Template
-PASS: application files only, nine routes
-```
-
-Runtime boto3 remains a deployment dependency. Java warned about native access. No AWS service calls or deployment. UNVERIFIED pending later checkpoints are R6 cross-operation races, randomized reference ledger, demo and individual mutations. True cloud concurrency isolation, native TransactionConflict, deployed IAM, runtime latency, TTL cleanup, Cognito and browser behavior remain UNVERIFIED until R3.
-
-## Decisions and open items
-
-- Reviewed reservations stay blocked until authorized cancellation and reclaim. No automatic expiration. Reservation time stays internal. Failed plans preserve state. The API has no new fields.
-- MNSS must keep the original Idempotency-Key and unchanged payload until a receipt outcome is known. A fresh key with a fresh version can legitimately record another partial receipt. Refresh after conflicts before a new intent. Confirm field names, zero targets, review controls, partial receipt UI, scoped board and receipt responses, volunteer redaction, SRP, access tokens and the Amplify origin.
-- MNSS open item (seed 32 step 69 regression trace in `backend/tests/fixtures/seed32_step69_trace.json`): Overlapping demand changes on requests that share assignments can return a legitimate 409; the client should refresh and retry with the same idempotency key.
-- RVVK and MNSS should confirm planner handoff, units, remaining load, retained delivered history, partial stops, shortages, and **versions for removed requests in the planner snapshot**. Backend conditions protect removed requests from changes after the strong read. Earlier planner staleness is undetectable without a contract change. No deadline or agreement inferred.
-- Await continue for checkpoint 2. R3 requires separate written approval, account type, region, credits and hackathon service requirements.
+- **STOP after 7d.** Await Rith's `"continue"`, model/allowance confirmation, written approval for R3, and the 6 R3 prerequisites in `docs/R3_PLAN.md` (account type, region, credits/expiry, hackathon AWS requirements, budget alert, local named AWS profile), plus Rith's decision on: (a) optional `Place` `latitude`/`longitude` fields and (b) proposed R3 Lambda concurrency / API throttling values before editing `template.yaml` or running any AWS command.
