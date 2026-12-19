@@ -9,6 +9,7 @@ import pytest
 from backend.app import database
 from backend.tests.test_operations import CLAIM, BODY, snapshot
 from local import local_api
+from scripts import demo_run
 from scripts.seed_demo import seed
 
 
@@ -105,6 +106,20 @@ def test_preflight(http):
     for name, value in [("Method", "DELETE"), ("Headers", "X-Role")]:
         bad = {**headers, "Access-Control-Request-" + name: value}
         assert request(http, method="OPTIONS", Origin=local_api.ORIGIN, **bad)[0] == 403
+
+
+def test_scripted_demo_over_http(http, store, capsys):
+    demo_run.run(http, demo_run.ROOT / "examples/demo_sequence.json")
+    output = capsys.readouterr().out
+    assert "needsReview=true" in output and "Replay unchanged" in output
+    rows = snapshot(store)
+    receipts = [row for row in rows.values() if row["entityType"] == "RECEIPT"]
+    assert len(receipts) == 2
+    assert sum(r["quantity"] for r in receipts) == rows["BUNDLE#B1", "META"]["quantity"]
+    assert not any(row["entityType"] == "ACTIVE" for row in rows.values())
+    with pytest.raises(RuntimeError):
+        demo_run.run(http, demo_run.ROOT / "examples/demo_sequence.json")
+    assert snapshot(store) == rows
 
 
 def test_http_claim_races(http, store):
