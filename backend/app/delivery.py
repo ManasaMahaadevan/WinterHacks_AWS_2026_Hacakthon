@@ -1,8 +1,8 @@
 """Reconcile in-transit stock against outstanding commitments and confirmed deliveries."""
 if __package__:
-    from . import api, database as db, inventory
+    from . import api, auth, database as db, inventory
 else:
-    import api, database as db, inventory
+    import api, auth, database as db, inventory
 
 
 def load(store, aid, version):
@@ -96,3 +96,43 @@ def reallocate(store, user, aid, body):
                      {"assignment": assignment["version"], "requests": before},
                      {"assignment": changed["version"], "requests": after})
     return [*actions, db.put(changed, assignment), db.put(audit)], api.project(changed)
+
+
+def receive(store, user, aid, body):
+    assignment, remaining = load(store, aid, body["expectedVersion"])
+    rid, amount = body["requestId"], body["quantity"]
+    if assignment.get("needsReview") is not False or not remaining.get(rid):
+        raise db.Conflict
+    bundle, requests, links = destinations(store, assignment, remaining, [rid])
+    request = requests[rid]
+    if request["shelterId"] not in user["shelterIds"]:
+        raise auth.Forbidden
+    inventory.check_link(links[rid], aid, rid, remaining[rid])
+    if amount > remaining[rid] or amount > assignment["quantity"] - assignment["deliveredQuantity"]:
+        raise ValueError
+    if amount > request["allocated"] or request["delivered"] + amount > request["target"]:
+        raise db.Conflict
+    stops = [dict(s, delivered=s["delivered"] + amount) if s["requestId"] == rid else s
+             for s in assignment["stops"]]
+    total = assignment["deliveredQuantity"] + amount
+    final = total == assignment["quantity"]
+    status = "delivered" if final else "in_transit"
+    updated = inventory.revised(assignment, body["expectedVersion"], stops=stops,
+                                deliveredQuantity=total, status=status)
+    stock = inventory.revised(bundle, bundle["version"], deliveredQuantity=total, status=status)
+    if final:
+        del stock["activeAssignmentId"]
+    destination = inventory.revised(request, request["version"], allocated=request["allocated"] - amount,
+                                    delivered=request["delivered"] + amount)
+    receipt = db.receipt(aid, rid, bundle["id"], request["shelterId"], user["sub"], request["item"], amount)
+    ids = {"assignmentId": aid, "bundleId": bundle["id"], "requestId": rid, "receiptId": receipt["id"]}
+    before = {"assignment": assignment["version"], "bundle": bundle["version"], "request": request["version"]}
+    audit = db.event(user["sub"], "receive", ids, {"quantity": amount, "complete": final},
+                     before, {k: v + 1 for k, v in before.items()})
+    actions = [db.put(updated, assignment), db.put(stock, bundle), db.put(destination, request),
+               update_link(links[rid], aid, rid, remaining[rid], remaining[rid] - amount),
+               db.put(receipt), db.put(audit)]
+    visible = [s for s in stops if requests[s["requestId"]]["shelterId"] in user["shelterIds"]]
+    return actions, {"assignment": api.project(dict(updated, stops=visible, volunteerId="redacted")),
+                     "receipt": {k: receipt[k] for k in ("id", "assignmentId", "requestId",
+                                                        "receivedBy", "quantity", "receivedAt")}}

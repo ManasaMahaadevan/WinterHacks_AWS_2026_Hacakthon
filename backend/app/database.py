@@ -304,9 +304,9 @@ class Store:
     def execute_once(self, context, action, resource, retry_key, payload, prepare, clock=time.time):
         """Verify identity before replay. Defer transition guards to prepare."""
         if __package__:
-            from .auth import verified_user
+            from .auth import Forbidden, verified_user
         else:
-            from auth import verified_user
+            from auth import Forbidden, verified_user
         user = verified_user(context, action, self.get)
         actor = user["sub"]
         if user["pk"] != f"USER#{actor}" or not retry_key:
@@ -320,6 +320,8 @@ class Store:
             if stored and stored["expiresAt"] > int(clock()):
                 if stored["payloadHash"] != payload_hash:
                     raise Conflict("Idempotency key reused with different input")
+                if action == "receive" and not set(stored["shelterScope"]) <= set(user["shelterIds"]):
+                    raise Forbidden
                 return stored["responseStatus"], stored["responseBody"]
 
         saved = replay()
@@ -332,6 +334,8 @@ class Store:
                            resourceId=resource, keyHash=digest(retry_key), payloadHash=payload_hash,
                            responseStatus=200, responseBody=body, createdAt=utc(now),
                            expiresAt=now + RETENTION)
+            if action == "receive":
+                entry["shelterScope"] = user["shelterIds"]
             write = put(entry)
             write["Put"].update(ConditionExpression="attribute_not_exists(pk) OR expiresAt <= :now",
                                 ExpressionAttributeValues=encode({":now": now}))

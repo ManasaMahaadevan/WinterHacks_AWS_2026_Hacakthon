@@ -55,6 +55,8 @@ def write(event, context, action, resource_id):
     store = database.default_store()
 
     def prepare(user):
+        if action == "receive":
+            return delivery.receive(store, user, resource_id, payload)
         if action == "reallocate":
             return delivery.reallocate(store, user, resource_id, payload)
         if action == "change_need":
@@ -90,8 +92,7 @@ def handler(event, _context):
             user = auth.authorize(context, action, resource_id, event.get("body"))
             if action == "board":
                 return success(api.board(database.default_store(), user))
-            if action in api.INPUTS:
-                return write(event, context, action, resource_id)
+            return write(event, context, action, resource_id)
         except database.Missing:
             return error_response(404, "not_found", "Resource not found.")
         except database.Shortage as error:
@@ -108,5 +109,4 @@ def handler(event, _context):
             return error_response(400, "invalid_request", "Check input fields and Idempotency-Key.")
         except Exception:
             return error_response(503, "unavailable", database.Unavailable.message)
-        return error_response(501, "not_implemented", "This operation is not implemented yet.")
     return error_response(404, "not_found", "The requested route was not found.")

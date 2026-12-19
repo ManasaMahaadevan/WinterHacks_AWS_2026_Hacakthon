@@ -21,6 +21,7 @@ INPUTS = {
     "cancel": {"expectedVersion"},
     "change_need": {"target", "expectedVersion"},
     "reallocate": {"expectedVersion", "stops"},
+    "receive": {"expectedVersion", "requestId", "quantity"},
 }
 
 
