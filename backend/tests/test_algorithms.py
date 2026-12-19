@@ -27,10 +27,7 @@ def load_fixture(name: str) -> dict:
 
 
 def _recompute_inventory(board: dict) -> None:
-    items = sorted(
-        {b["item"] for b in board["bundles"]}
-        | {r["item"] for r in board["requests"]}
-    )
+    items = ("blanket", "jacket")
     inv = []
     for item in items:
         avail = sum(

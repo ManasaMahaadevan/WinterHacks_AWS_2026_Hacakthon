@@ -78,6 +78,13 @@
         "reserved": 0,
         "inTransit": 50,
         "delivered": 0
+      },
+      {
+        "item": "jacket",
+        "available": 0,
+        "reserved": 0,
+        "inTransit": 0,
+        "delivered": 0
       }
     ]
   }

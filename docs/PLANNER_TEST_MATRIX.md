@@ -124,6 +124,10 @@ Each row is a parametrised group; every sub-case must return `ok=False`, the sta
 | V24 | P0 | negative: `request.delivered < Σ(live stop.delivered)` | `E_DELIVERED_MISMATCH`, `retryable=True` |
 | V25 | P0 | negative: `inventory.delivered ≠ Σ(request.delivered)` for an item | `E_DELIVERED_MISMATCH`, `retryable=True` |
 | V26 | P0 | negative: live `in_transit` assignment missing bundle (`E_MISSING_REF`); two live assignments on one bundle (`E_STATUS_MISMATCH`) | rejected |
+| V27 | P0 | P0-1: empty/incomplete/malformed `captured` metadata in `check_freshness` & CLI `freshness` | `INVALID_PROPOSAL` (CLI exit 1) |
+| V28 | P0 | P0-2: overcommitted request with fully delivered stop (`outstanding=0`) and `needsReview=false` accepted; outstanding stop with `needsReview=false` rejected | `ok=True` / `E_UNREVIEWED_EXCESS` |
+| V29 | P1 | P1-3: missing (`E_INVENTORY_MISSING`), duplicate (`E_INVENTORY_DUP`), unknown (`E_ENUM`) inventory rows rejected (`retryable=False`); both `blanket` & `jacket` accepted | rejected / `ok=True` |
+| V30 | P1 | P1-4: unhashable/non-string enum fields (`None`, `bool`, `int`, `float`, `[]`, `{}`) and seeded fuzz test across `validate_snapshot` & CLI subprocess | structured error, never traceback |
 
 *(Integration items `A08c`, `X03`, `C*`, `I*`, `D*` remain **NOT RUN**.)*
 

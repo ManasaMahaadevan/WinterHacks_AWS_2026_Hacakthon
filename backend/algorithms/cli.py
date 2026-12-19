@@ -202,31 +202,70 @@ def _cmd_redistribute(args: argparse.Namespace) -> int:
     return 0 if proposal.status == "READY" else 2
 
 
+def _parse_pair(value: Any, label: str) -> tuple[str, int]:
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or not isinstance(value[0], str)
+        or len(value[0]) < 1
+        or type(value[1]) is not int
+        or value[1] < 1
+    ):
+        _emit_error(f"{label} must be [non-empty string id, int >= 1]", status="INVALID_PROPOSAL")
+    return (value[0], value[1])
+
+
 def _parse_proposal_for_freshness(raw: Any) -> RedistributionProposal:
     if not isinstance(raw, dict) or not isinstance(raw.get("captured"), dict):
         _emit_error("Proposal JSON must be an object containing 'captured'", status="INVALID_PROPOSAL")
+    assignment_id = raw.get("assignmentId")
+    if not isinstance(assignment_id, str) or len(assignment_id) < 1:
+        _emit_error("assignmentId must be a non-empty string", status="INVALID_PROPOSAL")
     cap = raw["captured"]
-    assignment = cap.get("assignment")
-    bundle = cap.get("bundle")
-    reqs = cap.get("requests", [])
-    involved = cap.get("involvedRequests", [])
+    assignment = _parse_pair(cap.get("assignment"), "captured.assignment")
+    if assignment[0] != assignment_id:
+        _emit_error("captured.assignment id must equal assignmentId", status="INVALID_PROPOSAL")
+    bundle = _parse_pair(cap.get("bundle"), "captured.bundle")
 
-    if assignment is not None and (not isinstance(assignment, list) or len(assignment) != 2):
-        _emit_error("captured.assignment must be [id, version] or null", status="INVALID_PROPOSAL")
-    if bundle is not None and (not isinstance(bundle, list) or len(bundle) != 2):
-        _emit_error("captured.bundle must be [id, version] or null", status="INVALID_PROPOSAL")
-    if not isinstance(reqs, list) or not isinstance(involved, list):
-        _emit_error("captured.requests and captured.involvedRequests must be lists", status="INVALID_PROPOSAL")
+    reqs_raw = cap.get("requests")
+    if not isinstance(reqs_raw, list) or not reqs_raw:
+        _emit_error("captured.requests must be a non-empty list", status="INVALID_PROPOSAL")
+    reqs: list[tuple[str, int]] = []
+    seen_reqs: set[str] = set()
+    for idx, entry in enumerate(reqs_raw):
+        pair = _parse_pair(entry, f"captured.requests[{idx}]")
+        if pair[0] in seen_reqs:
+            _emit_error(f"Duplicate request id {pair[0]!r} in captured.requests", status="INVALID_PROPOSAL")
+        seen_reqs.add(pair[0])
+        reqs.append(pair)
+
+    involved_raw = cap.get("involvedRequests")
+    if not isinstance(involved_raw, list) or not involved_raw:
+        _emit_error("captured.involvedRequests must be a non-empty list", status="INVALID_PROPOSAL")
+    involved: list[str] = []
+    seen_inv: set[str] = set()
+    for idx, rid in enumerate(involved_raw):
+        if not isinstance(rid, str) or len(rid) < 1:
+            _emit_error(f"captured.involvedRequests[{idx}] must be a non-empty string", status="INVALID_PROPOSAL")
+        if rid in seen_inv:
+            _emit_error(f"Duplicate id {rid!r} in captured.involvedRequests", status="INVALID_PROPOSAL")
+        if rid not in seen_reqs:
+            _emit_error(
+                f"captured.involvedRequests[{idx}] {rid!r} absent from captured.requests",
+                status="INVALID_PROPOSAL",
+            )
+        seen_inv.add(rid)
+        involved.append(rid)
 
     captured = CapturedVersions(
-        assignment=(assignment[0], assignment[1]) if assignment is not None else None,
-        bundle=(bundle[0], bundle[1]) if bundle is not None else None,
-        requests=tuple((r[0], r[1]) for r in reqs),
+        assignment=assignment,
+        bundle=bundle,
+        requests=tuple(reqs),
         involvedRequests=tuple(involved),
     )
     return RedistributionProposal(
         status=raw.get("status", "READY"),
-        assignmentId=raw.get("assignmentId", ""),
+        assignmentId=assignment_id,
         load=raw.get("load", 0),
         shortage=raw.get("shortage", 0),
         stops=(),

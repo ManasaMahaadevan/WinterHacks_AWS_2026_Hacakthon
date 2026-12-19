@@ -533,3 +533,12 @@ All subcommands emit canonical JSON containing `status`, `reasons`, `stops`, `sh
 - **Pass 2 limit-minimising heuristic:** pass 2 of `propose_redistribution` is a heuristic that ignores urgency and could report `LIMIT_EXCEEDED` when a plan within limits exists; this is relevant only near 30 destinations.
 - **PR02 oracle scope:** the `itertools.product` oracle covers one shelter, at most 4 requests, and small capacities, and does not exercise backend destination limits.
 - **Environment:** all results are against `rith@073e955` on a local backend with DynamoDB Local on macOS; no AWS deployment was tested.
+
+---
+
+## 13. Phase 4a audit hardening
+
+- **`INVALID_PROPOSAL` status:** added to `Status` and `FreshnessResult.status`. `check_freshness` and CLI `freshness` require `assignmentId` (non-empty string equal to `captured.assignment[0]`), `captured.assignment` and `captured.bundle` as `(non-empty str, exact int >= 1)`, `captured.requests` as a non-empty list of unique `(non-empty str, exact int >= 1)` pairs, and `captured.involvedRequests` as a non-empty list of unique strings all present in `captured.requests`. Incomplete/malformed proposals return `INVALID_PROPOSAL` (library: `recomputeRequired=True`; CLI: exit `1` with JSON on `stderr`).
+- **`E_UNREVIEWED_EXCESS`:** requires `(stop.quantity - stop.delivered) > 0` on the matching stop (aligned with `requests.py` `ACTIVE#` links). Fully delivered stops are not flagged.
+- **Inventory completeness:** coordinator scope requires **exactly one** inventory row per supported item (`blanket`, `jacket`): `E_INVENTORY_MISSING` (`retryable=False`) if missing, `E_INVENTORY_DUP` (`retryable=False`) if duplicated, `E_ENUM` for unknown items.
+- **Malformed enum types:** every enum field checks `isinstance(value, str)` before set membership, returning `E_TYPE` instead of raising `TypeError: unhashable type`.

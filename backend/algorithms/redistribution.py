@@ -73,7 +73,7 @@ class Change:
 
 @dataclass(frozen=True)
 class FreshnessResult:
-    status: Literal["FRESH", "STALE_SNAPSHOT", "INVALID_SNAPSHOT"]
+    status: Literal["FRESH", "STALE_SNAPSHOT", "INVALID_SNAPSHOT", "INVALID_PROPOSAL"]
     changes: tuple[Change, ...]
     advisory: tuple[Change, ...]
     recomputeRequired: bool
@@ -383,6 +383,66 @@ def explain_shortage(proposal: RedistributionProposal) -> tuple[str, ...]:
     return tuple(lines)
 
 
+def _validate_captured(proposal: RedistributionProposal) -> list[Change]:
+    issues: list[Change] = []
+    cap = proposal.captured
+
+    def _valid_pair(pair: object) -> bool:
+        return (
+            isinstance(pair, tuple)
+            and len(pair) == 2
+            and isinstance(pair[0], str)
+            and len(pair[0]) >= 1
+            and type(pair[1]) is int
+            and pair[1] >= 1
+        )
+
+    if not isinstance(proposal.assignmentId, str) or len(proposal.assignmentId) < 1:
+        issues.append(Change("proposal", "assignmentId", detail="assignmentId must be a non-empty string"))
+
+    if not _valid_pair(cap.assignment):
+        issues.append(Change("proposal", "captured.assignment", detail="captured.assignment must be (non-empty str, int >= 1)"))
+    elif proposal.assignmentId and cap.assignment is not None and cap.assignment[0] != proposal.assignmentId:
+        issues.append(Change("proposal", "captured.assignment", detail="captured.assignment id must equal assignmentId"))
+
+    if not _valid_pair(cap.bundle):
+        issues.append(Change("proposal", "captured.bundle", detail="captured.bundle must be (non-empty str, int >= 1)"))
+
+    req_ids: list[str] = []
+    if not cap.requests:
+        issues.append(Change("proposal", "captured.requests", detail="captured.requests must be non-empty"))
+    else:
+        seen: set[str] = set()
+        for entry in cap.requests:
+            if not _valid_pair(entry):
+                issues.append(Change("proposal", "captured.requests", detail="Each captured.requests entry must be (non-empty str, int >= 1)"))
+                break
+            if entry[0] in seen:
+                issues.append(Change("proposal", "captured.requests", detail=f"Duplicate request id {entry[0]!r} in captured.requests"))
+                break
+            seen.add(entry[0])
+            req_ids.append(entry[0])
+
+    if not cap.involvedRequests:
+        issues.append(Change("proposal", "captured.involvedRequests", detail="captured.involvedRequests must be non-empty"))
+    else:
+        seen_inv: set[str] = set()
+        req_id_set = set(req_ids)
+        for rid in cap.involvedRequests:
+            if not isinstance(rid, str) or len(rid) < 1:
+                issues.append(Change("proposal", "captured.involvedRequests", detail="involvedRequests entries must be non-empty strings"))
+                break
+            if rid in seen_inv:
+                issues.append(Change("proposal", "captured.involvedRequests", detail=f"Duplicate id {rid!r} in involvedRequests"))
+                break
+            if req_id_set and rid not in req_id_set:
+                issues.append(Change("proposal", "captured.involvedRequests", detail=f"involvedRequests id {rid!r} absent from captured.requests"))
+                break
+            seen_inv.add(rid)
+
+    return issues
+
+
 def check_freshness(
     proposal: RedistributionProposal,
     fresh: Snapshot,
@@ -397,6 +457,15 @@ def check_freshness(
                     detail="Fresh snapshot must have coordinator scope",
                 ),
             ),
+            advisory=(),
+            recomputeRequired=True,
+        )
+
+    prop_issues = _validate_captured(proposal)
+    if prop_issues:
+        return FreshnessResult(
+            status="INVALID_PROPOSAL",
+            changes=tuple(prop_issues),
             advisory=(),
             recomputeRequired=True,
         )

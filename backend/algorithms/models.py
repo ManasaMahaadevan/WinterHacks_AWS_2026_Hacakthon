@@ -12,6 +12,7 @@ Status = Literal[
     "INSUFFICIENT_CAPACITY",
     "NO_ELIGIBLE_REQUEST",
     "INVALID_SNAPSHOT",
+    "INVALID_PROPOSAL",
     "STALE_SNAPSHOT",
     "NOT_APPLICABLE",
     "LIMIT_EXCEEDED",
@@ -204,7 +205,10 @@ def validate_snapshot(
         if not _is_nonempty_str(raw["name"]):
             add("E_TYPE", f"{p}.name", "name must be a non-empty string")
             ok = False
-        if raw["role"] not in PLACE_ROLES:
+        if not isinstance(raw["role"], str):
+            add("E_TYPE", f"{p}.role", "role must be a string")
+            ok = False
+        elif raw["role"] not in PLACE_ROLES:
             add("E_ENUM", f"{p}.role", f"Invalid role {raw['role']!r}")
             ok = False
         if ok:
@@ -227,7 +231,10 @@ def validate_snapshot(
         if not _is_nonempty_str(raw["pointId"]):
             add("E_TYPE", f"{p}.pointId", "pointId must be a non-empty string")
             ok = False
-        if raw["item"] not in ITEMS:
+        if not isinstance(raw["item"], str):
+            add("E_TYPE", f"{p}.item", "item must be a string")
+            ok = False
+        elif raw["item"] not in ITEMS:
             add("E_ENUM", f"{p}.item", f"Invalid item {raw['item']!r}")
             ok = False
         if not _is_exact_int(raw["quantity"]):
@@ -236,7 +243,10 @@ def validate_snapshot(
         elif raw["quantity"] < 1:
             add("E_QTY_RANGE", f"{p}.quantity", "bundle quantity must be >= 1")
             ok = False
-        if raw["status"] not in BUNDLE_STATUSES:
+        if not isinstance(raw["status"], str):
+            add("E_TYPE", f"{p}.status", "status must be a string")
+            ok = False
+        elif raw["status"] not in BUNDLE_STATUSES:
             add("E_ENUM", f"{p}.status", f"Invalid status {raw['status']!r}")
             ok = False
         if not _is_exact_int(raw["version"]) or raw["version"] < 1:
@@ -273,7 +283,10 @@ def validate_snapshot(
         if not _is_nonempty_str(raw["shelterId"]):
             add("E_TYPE", f"{p}.shelterId", "shelterId must be a non-empty string")
             ok = False
-        if raw["item"] not in ITEMS:
+        if not isinstance(raw["item"], str):
+            add("E_TYPE", f"{p}.item", "item must be a string")
+            ok = False
+        elif raw["item"] not in ITEMS:
             add("E_ENUM", f"{p}.item", f"Invalid item {raw['item']!r}")
             ok = False
         for qf in ("target", "allocated", "delivered"):
@@ -290,7 +303,10 @@ def validate_snapshot(
         ):
             add("E_QTY_RANGE", f"{p}.delivered", "request delivered cannot exceed target")
             ok = False
-        if raw["urgency"] not in REQUEST_URGENCIES:
+        if not isinstance(raw["urgency"], str):
+            add("E_TYPE", f"{p}.urgency", "urgency must be a string")
+            ok = False
+        elif raw["urgency"] not in REQUEST_URGENCIES:
             add("E_ENUM", f"{p}.urgency", f"Invalid urgency {raw['urgency']!r}")
             ok = False
         if not _is_exact_int(raw["version"]) or raw["version"] < 1:
@@ -335,7 +351,10 @@ def validate_snapshot(
         elif raw["volunteerId"] == "redacted":
             add("E_REDACTED", f"{p}.volunteerId", "Redacted view is not valid for planner")
             ok = False
-        if raw["status"] not in ASSIGNMENT_STATUSES:
+        if not isinstance(raw["status"], str):
+            add("E_TYPE", f"{p}.status", "status must be a string")
+            ok = False
+        elif raw["status"] not in ASSIGNMENT_STATUSES:
             add("E_ENUM", f"{p}.status", f"Invalid status {raw['status']!r}")
             ok = False
         if type(raw["needsReview"]) is not bool:
@@ -413,7 +432,10 @@ def validate_snapshot(
         if not check_fields(raw, p, {"item", "available", "reserved", "inTransit", "delivered"}):
             continue
         ok = True
-        if raw["item"] not in ITEMS:
+        if not isinstance(raw["item"], str):
+            add("E_TYPE", f"{p}.item", "item must be a string")
+            ok = False
+        elif raw["item"] not in ITEMS:
             add("E_ENUM", f"{p}.item", f"Invalid item {raw['item']!r}")
             ok = False
         for qf in ("available", "reserved", "inTransit", "delivered"):
@@ -532,13 +554,34 @@ def validate_snapshot(
                 )
             if r.target < r.allocated + r.delivered:
                 for a in assignments:
-                    if a.status in LIVE_ASSIGNMENT_STATUSES and any(s.requestId == r.id for s in a.stops):
+                    if a.status in LIVE_ASSIGNMENT_STATUSES and any(
+                        s.requestId == r.id and (s.quantity - s.delivered) > 0 for s in a.stops
+                    ):
                         if not a.needsReview:
                             add(
                                 "E_UNREVIEWED_EXCESS",
                                 f"$.assignments[{a.id}].needsReview",
                                 f"Request {r.id!r} is overcommitted but assignment is not flagged needsReview",
                             )
+
+        # Inventory row completeness: require exactly one row per supported item (blanket, jacket)
+        seen_inv_items: set[str] = set()
+        for i, inv in enumerate(inventory):
+            if inv.item in seen_inv_items:
+                add(
+                    "E_INVENTORY_DUP",
+                    f"$.inventory[{i}].item",
+                    f"Duplicate inventory row for item {inv.item!r}",
+                )
+            else:
+                seen_inv_items.add(inv.item)
+        for req_item in sorted(ITEMS):
+            if req_item not in seen_inv_items:
+                add(
+                    "E_INVENTORY_MISSING",
+                    "$.inventory",
+                    f"Missing inventory row for supported item {req_item!r}",
+                )
 
         # Inventory check: available/reserved/inTransit exact from bundles + live assignments;
         # delivered checked by per-item conservation and sum(request.delivered) cross-check.
