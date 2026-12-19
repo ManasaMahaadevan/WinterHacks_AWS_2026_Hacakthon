@@ -146,6 +146,15 @@ Resources:
                   'Null':
                     dynamodb:LeadingKeys: 'false'
               - Effect: Allow
+                Action: dynamodb:Query
+                Resource: !GetAtt WarmRouteTable.Arn
+                Condition:
+                  ForAllValues:StringLike:
+                    dynamodb:LeadingKeys:
+                      - 'REQUEST#*'
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
                 Action: dynamodb:ConditionCheckItem
                 Resource: !GetAtt WarmRouteTable.Arn
                 Condition:
@@ -153,6 +162,9 @@ Resources:
                     dynamodb:LeadingKeys:
                       - 'USER#*'
                       - 'PLACE#*'
+                      - 'BUNDLE#*'
+                      - 'REQUEST#*'
+                      - 'ASSIGNMENT#*'
                   'Null':
                     dynamodb:LeadingKeys: 'false'
               - Effect: Allow

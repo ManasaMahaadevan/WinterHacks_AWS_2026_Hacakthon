@@ -36,6 +36,28 @@ def require_pickup_allowed(assignment):
         raise Conflict("Resolve the review before pickup. Refresh the assignment.")
 
 
+def outstanding(assignment):
+    """Index a validated manifest, including fully delivered historical stops."""
+    stops = {}
+    delivered = 0
+    for stop in assignment["stops"]:
+        rid = stop["requestId"]
+        left = units(stop["quantity"], 1) - units(stop["delivered"])
+        if rid in stops or left < 0:
+            raise Conflict
+        stops[rid] = left
+        delivered += stop["delivered"]
+    if delivered != assignment["deliveredQuantity"] or sum(stops.values()) + delivered != assignment["quantity"]:
+        raise Conflict
+    return stops
+
+
+def check_link(link, aid, rid, amount):
+    if (not link or link["entityType"] != "ACTIVE" or link["assignmentId"] != aid
+            or link["requestId"] != rid or link["quantity"] != amount or amount <= 0):
+        raise Conflict
+
+
 def reconcile(rows):
     """Check an internal snapshot including historical assignments, links and receipts."""
     bundles = {row["id"]: row for row in rows if row["entityType"] == "BUNDLE"}
@@ -95,6 +117,10 @@ def reconcile(rows):
         raise ValueError("Unmatched receipt or commitment")
     for rid, row in requests.items():
         need(row["target"], row["allocated"], row["delivered"])
+        if row["target"] < row["allocated"] + row["delivered"]:
+            for dest, aid in links:
+                if dest == rid and assignments[aid]["needsReview"] is not True:
+                    raise ValueError("Unreviewed excess allocation")
         if row["allocated"] != allocated[rid] or row["delivered"] != delivered[rid]:
             raise ValueError("Request summary mismatch")
     for bid, bundle in bundles.items():

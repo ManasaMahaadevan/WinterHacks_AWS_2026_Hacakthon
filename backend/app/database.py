@@ -229,13 +229,34 @@ class Store:
                 return
             args["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
+    def read_many(self, keys):
+        """One serializable read. Preserve missing keys for conditional inserts."""
+        if not keys:
+            return {}
+        if len(keys) > 100 or len(set(keys)) != len(keys):
+            raise Capacity
+        reads = [{"Get": {"TableName": self.table, "Key": encode(key(pk, sk))}}
+                 for pk, sk in keys]
+        for attempt in range(4):
+            try:
+                rows = self.client.transact_get_items(TransactItems=reads)["Responses"]
+                return {k: decode(row["Item"]) if "Item" in row else None
+                        for k, row in zip(keys, rows, strict=True)}
+            except ClientError as error:
+                if classify(error) != "retry" or attempt == 3:
+                    raise Unavailable(Unavailable.message) from None
+                time.sleep(random.uniform(0.01, 0.03) * 2**attempt)
+            except BotoCoreError:
+                raise Unavailable(Unavailable.message) from None
+
     def board_snapshot(self, subject):
         for _ in range(4):
             directory = self.get(DIRECTORY)
             if not directory:
                 raise Unavailable(Unavailable.message)
             keys = board_keys(directory)
-            bundles = [self.get(f"BUNDLE#{bid}") for bid in directory["bundleIds"]]
+            bundles = list(self.read_many([("BUNDLE#" + bid, "META")
+                                           for bid in directory["bundleIds"]]).values())
             if not all(bundles):
                 raise Unavailable(Unavailable.message)
             keys += [f"ASSIGNMENT#{b['activeAssignmentId']}" for b in bundles
