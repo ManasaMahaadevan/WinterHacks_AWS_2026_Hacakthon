@@ -49,11 +49,16 @@ def test_review_bound(demo, count):
     demo.transact(writes[:47])
     if writes[47:]:
         demo.transact(writes[47:])
-    reads = []
+    reads, calls = [], []
+    for operation in ("GetItem", "Query"):
+        demo.client.meta.events.register("before-parameter-build.dynamodb." + operation,
+                                         lambda model, **kw: calls.append(model.name))
     demo.client.meta.events.register("before-parameter-build.dynamodb.TransactGetItems",
                                      lambda params, **kw: reads.append(len(params["TransactItems"])))
     call(demo, A, PATCH, {"target": 0, "expectedVersion": 2}, status=409 if count > 30 else 200)
     assert reads == ([] if count > 30 else [count])
+    assert calls.count("GetItem") == 5 and calls.count("Query") == 1
+    print("change_need", count, calls, reads)
     for row in snapshot(demo).values():
         if row["entityType"] == "ASSIGNMENT":
             assert row["needsReview"] == (count <= 30)

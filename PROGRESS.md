@@ -2,7 +2,7 @@
 
 ## Current phase
 
-R5 local implementation complete. Rith confirmed GPT-6.3 Astra, Medium. The reconstructed API is provisionally frozen pending MNSS and RVVK review.
+R6 checkpoint 1. Rith approved the design and confirmed GPT-6.3 Astra, Medium. The reconstructed API is provisionally frozen pending MNSS and RVVK review.
 
 ## Decisions
 
@@ -85,8 +85,42 @@ PASS: nine protected SAM events, ten packaged modules, missing claims return 401
 
 Java warned about native access. SAM packages app sources only and relies on runtime boto3. Native TransactionConflict, deployed IAM, runtime dependencies, physical TTL cleanup, browser and live AWS behavior remain UNVERIFIED. No AWS operations or push.
 
-## Branch and next step
+## R6 checkpoint 1 on 2026-12-19
 
-Await R6 model confirmation. Confirm the review deadline in IST, visibility and optional coordinator reservation timestamp. Coordinator cancellation is manual. There is no automatic reservation expiry.
-- R6: Confirm planner stops, partial delivery history, shortages, suggestion delivery and versions for removed requests in the planner snapshot. Use strongly read removed-request versions as transaction conditions. Decide pre-pickup demand reduction. Option B keeps reservations under review and blocks pickup until resolved.
-- R3: Confirm account, region, credits and permissions. Obtain written approval before a cloud preview or deployment.
+Started on rith at 7c17a3f6e1698ab20cf9fc16fa206a059c1f5995. The local origin/rith before and after git fetch origin matched FETCH_HEAD at 3751e6b10dd0d2be7f2d63e1cac3d1826c54f9c2. Rith attributed the earlier pushes to himself or his IDE. No push during R6.
+
+Local `& D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q --tb=short backend/tests -s` ran against DynamoDB Local 3.3.1 on port 59277. Selected output follows.
+
+```text
+50 two-volunteer races: one 200 and one 409 each
+Observed cancellation codes: ['ConditionalCheckFailed', 'None']
+153 passed in 51.67s
+```
+
+The success matrix verifies all allowed role/route pairs. The IAM comparison observes actual local API parameters and maps transaction operations to enclosed IAM actions. No UpdateItem or BatchGetItem was used. Transactional replacements use PutItem.
+
+| Handler | Read calls at 1 / 10 / 30 | Items in its single TransactGetItems at 1 / 10 / 30 |
+| --- | --- | --- |
+| Change demand | 7 / 7 / 7 | 1 / 10 / 30 |
+| Reallocate | 5 / 5 / 5 | 3 / 21 / 61 |
+| Receive | 7 / 7 / 7 | 3 / 12 / 32 |
+
+Counts include authorization and idempotency reads for first attempts and one Query page for demand changes. Retries and extra pages add calls. At 31 linked assignments demand changes were rejected before the transaction read.
+
+Local SAM 1.150.0 `build --template-file template.yaml --no-cached`, `validate --lint --template-file template.yaml` and artifact comparison returned the following output.
+
+```text
+requirements.txt file not found. Continuing the build without dependencies.
+Build Succeeded
+D:\BlanketRun\template.yaml is a valid SAM Template
+PASS: application files only, nine routes
+```
+
+Runtime boto3 remains a deployment dependency. Java warned about native access. No AWS service calls or deployment. UNVERIFIED pending later checkpoints are R6 cross-operation races, randomized reference ledger, demo and individual mutations. True cloud concurrency isolation, native TransactionConflict, deployed IAM, runtime latency, TTL cleanup, Cognito and browser behavior remain UNVERIFIED until R3.
+
+## Decisions and open items
+
+- Reviewed reservations stay blocked until authorized cancellation and reclaim. No automatic expiration. Reservation time stays internal. Failed plans preserve state. The API has no new fields.
+- MNSS must keep the original Idempotency-Key and unchanged payload until a receipt outcome is known. A fresh key with a fresh version can legitimately record another partial receipt. Refresh after conflicts before a new intent. Confirm field names, zero targets, review controls, partial receipt UI, scoped board and receipt responses, volunteer redaction, SRP, access tokens and the Amplify origin.
+- RVVK and MNSS should confirm planner handoff, units, remaining load, retained delivered history, partial stops, shortages, and **versions for removed requests in the planner snapshot**. Backend conditions protect removed requests from changes after the strong read. Earlier planner staleness is undetectable without a contract change. No deadline or agreement inferred.
+- Await continue for checkpoint 2. R3 requires separate written approval, account type, region, credits and hackathon service requirements.
