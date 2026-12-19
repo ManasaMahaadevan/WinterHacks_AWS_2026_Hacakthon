@@ -12,6 +12,7 @@ from backend.tests.test_change_need import A, PATCH
 from backend.tests.test_operations import BODY, CLAIM, VERSION, call, demo, invoke, snapshot
 from backend.tests.test_reallocate import COORD, plan, stop, transit
 from backend.tests.test_receive import B, receive
+from backend.tests.test_r6_randomized import Ledger, verify_concurrent_pair
 from scripts.setup_local_db import local_store, setup
 
 
@@ -47,16 +48,22 @@ def canonical(before, after, responses):
     return normalize(list(map(list, responses))), sorted(records)
 
 
-def compare(store, monkeypatch, calls, wait_for_pickup=False):
+def compare(store, monkeypatch, calls, wait_for_pickup=False, sync_tx=False):
     before = snapshot(store)
-    barrier, picked, thread = Barrier(2), Event(), local()
+    pre_ledger = Ledger.from_rows(before.values())
+    barrier, tx_barrier, picked, thread = Barrier(2), Barrier(2), Event(), local()
 
     def pause_after_request_read(**kwargs):
         # An overlapping pickup can commit before the demand query. Both may succeed.
         if wait_for_pickup and getattr(thread, "index", None) == 0:
             assert picked.wait(15)
 
+    def pause_before_tx(**kwargs):
+        if sync_tx and getattr(thread, "index", None) in (0, 1):
+            tx_barrier.wait(15)
+
     store.client.meta.events.register("before-parameter-build.dynamodb.Query", pause_after_request_read)
+    store.client.meta.events.register("before-parameter-build.dynamodb.TransactWriteItems", pause_before_tx)
 
     def worker(i):
         thread.index = i
@@ -67,10 +74,17 @@ def compare(store, monkeypatch, calls, wait_for_pickup=False):
             if i == 1:
                 picked.set()
 
-    with ThreadPoolExecutor(2) as pool:
-        responses = list(pool.map(worker, [0, 1]))
-    actual = canonical(before, snapshot(store), responses)
+    try:
+        with ThreadPoolExecutor(2) as pool:
+            responses = list(pool.map(worker, [0, 1]))
+    finally:
+        store.client.meta.events.unregister("before-parameter-build.dynamodb.Query", pause_after_request_read)
+        store.client.meta.events.unregister("before-parameter-build.dynamodb.TransactWriteItems", pause_before_tx)
+
+    after = snapshot(store)
+    actual = canonical(before, after, responses)
     possible = []
+    winner_only = {}
     for order in [(0, 1), (1, 0)]:
         clone = local_store(store.client.meta.endpoint_url, "warmroute-demo-" + uuid4().hex)
         setup(clone)
@@ -79,12 +93,29 @@ def compare(store, monkeypatch, calls, wait_for_pickup=False):
                 clone.client.put_item(TableName=clone.table, Item=db.encode(row))
             patch.setattr(db, "default_store", lambda: clone)
             results = [None, None]
-            for i in order:
+            for step_num, i in enumerate(order):
                 results[i] = invoke(*calls[i])
                 state = snapshot(clone)
+                if step_num == 0:
+                    winner_only[i] = (results[i], state)
             possible.append(canonical(before, state, results))
-    print([c[1].split("/")[-1] for c in calls], [r[0] for r in responses])
-    assert actual in possible, (calls, responses, [p[0] for p in possible])
+
+    def retry_fn(retry_op):
+        res = invoke(*retry_op)
+        return res, list(snapshot(store).values())
+
+    _, kind, _ = verify_concurrent_pair(pre_ledger, calls, responses, list(after.values()), retry_fn=retry_fn)
+    print([c[1].split("/")[-1] for c in calls], [r[0] for r in responses], kind)
+    if kind == "serial":
+        assert actual in possible, (calls, responses, [p[0] for p in possible])
+    else:
+        winner_idx = next(i for i, (code, _) in enumerate(responses) if code == 200)
+        loser_idx = 1 - winner_idx
+        win_res, win_state = winner_only[winner_idx]
+        expected_conflict = [None, None]
+        expected_conflict[winner_idx] = win_res
+        expected_conflict[loser_idx] = responses[loser_idx]
+        assert actual == canonical(before, win_state, expected_conflict)
     return responses
 
 
@@ -92,6 +123,7 @@ def compare(store, monkeypatch, calls, wait_for_pickup=False):
     "change_claim", "change_pickup", "change_receive", "move_receive", "move_change",
     "same_stop", "receive_cancel", "duplicate", "two_plans", "cancel_change", "finals",
     "removed_change", "duplicate_after_change", "shortage_claim", "shared_capacity",
+    "change_change_shared",
 ])
 def test_serial_orders(demo, monkeypatch, case):
     change = (A, PATCH, dict(target=20, expectedVersion=2))
@@ -133,10 +165,14 @@ def test_serial_orders(demo, monkeypatch, case):
             second = "/assignments/" + other["id"]
             call(demo, "demo-v2", second + "/pickup", VERSION)
             pair = [move, (COORD, second + "/reallocate", plan(2, stop("B", 25)))]
+        elif case == "change_change_shared":
+            call(demo, *move)
+            pair = [(A, PATCH, dict(target=10, expectedVersion=3)),
+                    (B, "/requests/B-blanket", dict(target=10, expectedVersion=2))]
         else:
             pair = pairs[case]
     calls = [args if len(args) == 4 else (*args, "op-" + str(i)) for i, args in enumerate(pair)]
-    results = compare(demo, monkeypatch, calls, case == "change_pickup")
+    results = compare(demo, monkeypatch, calls, case == "change_pickup", case == "change_change_shared")
     codes = sorted(r[0] for r in results)
     if case in {"duplicate", "duplicate_after_change"}:
         assert results[0] == results[1] and codes == [200, 200]
