@@ -1,4 +1,5 @@
 """Measure application reads, excluding test setup and reconciliation scans."""
+import json
 from collections import Counter
 
 import pytest
@@ -31,6 +32,12 @@ def test_destination_reads(demo, count):
             sizes.append(len(params["TransactItems"]))
 
     demo.client.meta.events.register("before-parameter-build.dynamodb.*", capture)
+    def measure(parsed, **kwargs):
+        payload = json.dumps(parsed["Responses"], separators=(",", ":")).encode()
+        print("TransactGetItems response", len(parsed["Responses"]), "items", len(payload), "bytes")
+        assert len(payload) < 4 * 1024**2
+
+    demo.client.meta.events.register("after-call.dynamodb.TransactGetItems", measure)
     for args, expected, size in [
         ((COORD, path + "/reallocate", plan(2, *stops)), 4, 2*count + 1),
         ((A, path + "/receive", receive(3, 1)), 6, count + 2),

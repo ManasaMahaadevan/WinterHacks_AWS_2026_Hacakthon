@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from backend.app import database as db
@@ -49,6 +51,10 @@ def test_review_bound(demo, count):
     demo.transact(writes[:47])
     if writes[47:]:
         demo.transact(writes[47:])
+    def measure(parsed, **kwargs):
+        print("assignment bytes", len(json.dumps(parsed["Responses"], separators=(",", ":")).encode()))
+
+    demo.client.meta.events.register("after-call.dynamodb.TransactGetItems", measure)
     reads, calls = [], []
     for operation in ("GetItem", "Query"):
         demo.client.meta.events.register("before-parameter-build.dynamodb." + operation,

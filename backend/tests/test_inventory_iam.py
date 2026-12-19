@@ -73,4 +73,8 @@ def test_inventory_permissions(demo):
     ok(A, path + "/receive", receive(3, 3))
     ok(COORD, "/board")
     assert calls == {"TransactWriteItems", "TransactGetItems", "GetItem", "Query"}
-    assert required == policy()
+    granted = policy()
+    for prefix in sorted({p for _, p in required | granted}):
+        print(prefix, *[",".join(sorted(a.split(":")[1] for a, p in group if p == prefix))
+                        for group in (required, granted)])
+    assert required == granted
