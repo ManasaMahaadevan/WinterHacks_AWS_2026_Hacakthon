@@ -278,6 +278,22 @@ def test_inf02_inactive_user_with_matching_sub_denied(demo):
     assert invoke(A, "/board")[0] == 403
 
 
+def test_rc08_corrupted_assignment_delivered_quantity_rejected(demo):
+    # Deliberately corrupt assignment.deliveredQuantity (45 delivered of 50) while stop still shows
+    # delivered=0 (remaining=50). Even though stop remaining (50) > assignment remaining (5),
+    # inventory.outstanding() rejects the corrupted manifest with 409 before line 111 is reached.
+    path = transit(demo)
+    aid = path.split("/")[-1]
+    a_row = demo.get("ASSIGNMENT#" + aid)
+    broken = revised(a_row, a_row["version"], deliveredQuantity=45)
+    demo.transact([db.put(broken, a_row)])
+    assert invoke(A, path + "/receive", receive(broken["version"], 10, "A-blanket"))[0] == 409
+    assert demo.get("ASSIGNMENT#" + aid) == broken
+    restored = revised(broken, broken["version"], deliveredQuantity=0)
+    demo.transact([db.put(restored, broken)])
+    snapshot(demo)
+
+
 @pytest.mark.parametrize("action", ["change_need", "reallocate", "receive"])
 def test_r6_stale_commit_guards(demo, action):
     """Mutate every guarded record between prepare() and transact() to prove commit-time version guards."""
