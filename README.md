@@ -1,17 +1,63 @@
-﻿# WarmRoute
+# WarmRoute
 
-WarmRoute (Blanket Run) coordinates winter donations from registration through volunteer pickup, coordinator-approved redistribution when shelter demand changes, and shelter-confirmed receipt. It maintains one authoritative inventory per item type (`blanket`, `jacket`) across simultaneous claims and demand updates.
+Two volunteers see the same 50 blankets on a campus donation board. Who collects them? If the destination needs only 20 by the time the van leaves, where do the other 30 go? WarmRoute gives volunteers, shelter managers and coordinators a shared record from donation to signed-off delivery.
 
-- **Rith (V. Nagarithwik)** (`rith`): backend, DynamoDB, Cognito, AWS SAM, integration and submission.
-- **MNSS** (`mnss`): frontend, role dashboards, browser integration and analytics.
-- **RVVK** (`RVVK`): allocation/redistribution algorithms, distance, weather, maps and fixtures.
+**Runs locally with AWS tooling. No AWS deployment.** The nine backend routes work on this branch. The frontend and planner still need joint integration. Start with the [recording guide](docs/DEMO.md) or [team handoff](docs/INTEGRATION.md).
 
-> **Deployment status: NOT DEPLOYED TO AWS YET.** All nine backend routes are implemented and verified **locally** against DynamoDB Local 3.3.1. No AWS account resources have been provisioned. See [docs/R3_PLAN.md](docs/R3_PLAN.md) for the planned R3 deployment and verification steps.
+## Two transaction challenges
 
-## Architecture & Documentation
+1. **Competing pickups.** Two volunteers can read the same available bundle. A conditional DynamoDB transaction reserves the whole bundle, allocates demand and creates one assignment. In the demo one caller gets HTTP 200 and the other gets 409 and refreshes.
+2. **Demand changes on the road.** A shelter can reduce its target without making stock disappear. Overcommitment flags affected assignments for review. A coordinator can redirect the remaining load after pickup. Each receiving manager confirms only their own stop. Replaying a successful receipt with its original key and body leaves the totals unchanged.
 
-- Python 3.12 on AWS Lambda (`backend/app/`), API Gateway HTTP API, Cognito access tokens, and transactional single-table DynamoDB writes (`template.yaml`).
-- Key docs: [draft API contract](openapi.yaml), [demo guide](docs/DEMO.md), [Rith workstream](Rithvik.md), [phase progress](PROGRESS.md), [R5 review](docs/R5_REVIEW.md), [R6 review](docs/R6_REVIEW.md), [master-plan deviations](docs/DEVIATIONS.md), and [R3 live plan](docs/R3_PLAN.md).
+For each item, **registered = available + reserved + in transit + delivered**. Count only outstanding units in transit. For example, after the first 20 blankets arrive, 30 remain in transit. Request allocations describe commitments to those same units and must never be added again. Receipts account for delivered units.
+
+## Architecture and ownership
+
+```text
+Same Windows machine
+  scripts.demo_run or pending browser integration (http://localhost:5173)
+    -> local/ HTTP adapter (http://127.0.0.1:3000)
+    -> simulated gateway event and access claims
+    -> backend/app/handler.py -> authorization and role-scoped projections
+    -> domain operations -> boto3 -> DynamoDB Local (127.0.0.1:8000)
+       single table, versions, commitment links, audit events, receipts and retry records
+```
+
+[template.yaml](template.yaml) defines an HTTP API, Cognito groups and JWT authorizer, Python 3.12 Lambda, IAM policies, logs and an on-demand DynamoDB table. AWS SAM builds and lints this design locally. The running server calls the Python handler directly. Live Cognito, API Gateway, IAM enforcement, TTL cleanup and cloud isolation remain **unverified**.
+
+| Owner | Scope |
+|---|---|
+| Rith (V. Nagarithwik) | Backend, transactions, authorization, SAM, local launcher and integration |
+| MNSS | Frontend, role dashboards and browser flow |
+| RVVK | Recommendations, redistribution preview, distance, weather and maps |
+
+## Run on Windows
+
+Use PowerShell from the repository root in both terminals. Install Python 3.12, Java on PATH (tested with 25.0.1), and DynamoDB Local 3.3.1 with its adjacent `DynamoDBLocal_lib` directory. Keep tools outside the checkout. The launcher defaults to `D:\tools_for_aws\dynamodb-local-2026-07-31\DynamoDBLocal.jar`. Set `WARMROUTE_DDB_LOCAL_JAR` and `WARMROUTE_PYTHON` to absolute file paths for another layout.
+
+For a **new** environment only, create a venv and install the hash-pinned dependencies including boto3 and pytest. Skip this block on the prepared demo machine.
+
+```powershell
+py -3.12 -m venv D:\tools_for_aws\venvs\warmroute
+& D:\tools_for_aws\venvs\warmroute\Scripts\python.exe -m pip install --require-hashes -r backend/requirements.txt
+```
+
+**Terminal 1** starts the API and seeds the in-memory table. Leave it open.
+
+```powershell
+.\scripts\run_local.ps1
+```
+
+**Terminal 2** runs the story once against a fresh seed, then stops the launcher. Use the same Python override in both shells if applicable.
+
+```powershell
+python -B -m scripts.demo_run
+.\scripts\stop_local.ps1
+```
+
+Starting twice preserves the running instance. Stop and restart to reset. No Docker, AWS credentials or account required. Use fictional data only. Keep both services private and block inbound network access. Never tunnel the API or publish the demo identity selector.
+
+Send one `X-Demo-User` header with `demo-coordinator`, `demo-volunteer-1`, `demo-volunteer-2`, `demo-manager-a` or `demo-manager-b`. Anyone with local access can choose a role. Only `http://localhost:5173` is allowed as a browser origin.
 
 ## Nine Implemented Routes (Locally Verified)
 
@@ -27,70 +73,31 @@ WarmRoute (Blanket Run) coordinates winter donations from registration through v
 | `POST /assignments/{id}/reallocate` | `coordinator` | Atomically redistribute full outstanding `in_transit` load, retain delivered history, clear `needsReview` |
 | `POST /assignments/{id}/receive` | Receiving `shelter_manager` | Record immutable partial/final receipt, update accounting, complete bundle/assignment once; returns own stops only with `volunteerId: "redacted"` |
 
-Send an `Idempotency-Key` header on all eight writes. Retry transient `503` failures (and uncertain receipt retries) with the **same** key and unchanged payload. On `409` conflicts—including legitimate `409`s from overlapping demand changes on requests that share assignments—refresh the board/versions and retry (keep the same key when retrying the same unresolved intent, or use a fresh key for a new intent).
+All eight writes require `Idempotency-Key`. See [retry rules and examples](docs/INTEGRATION.md). The [reconstructed contract](openapi.yaml) is provisionally frozen pending MNSS and RVVK review.
 
-## Local Tests (Windows / DynamoDB Local)
+## Verify locally
 
-Tests start and stop an isolated in-memory DynamoDB Local 3.3.1 JVM directly (set `DYNAMODB_LOCAL_DIR` if not at `D:/tools_for_aws/dynamodb-local-2026-07-31`).
-
-**Important Windows `--basetemp` requirement:** On this workstation, pytest's default `%TEMP%\pytest-of-*` folder can fail `tmp_path` fixture setup with `WinError 5` (Access is denied). Always pass a dedicated, empty `--basetemp` folder (pytest wipes it each run, so never point it at a folder with other files):
+Install AWS SAM CLI 1.150.0 for the package and policy tests. With Python 3.12 discoverable by SAM, run the following from the root. The prepared venv uses `bin`. A standard Windows venv uses `Scripts`. Adjust the tool paths to match your installation. Use a dedicated disposable pytest directory because pytest clears it.
 
 ```powershell
-# Full test suite (unit, auth, DynamoDB Local transactions, races, demo scenarios, 50 randomized seeds)
-& D:/tools_for_aws/venvs/warmroute/bin/python.exe -B -m pytest -p no:cacheprovider -q --tb=short --basetemp=D:/tools_for_aws/pytest-tmp backend/tests -s
-
-# R5 mutation runner (7 isolated scratch mutations)
-& D:/tools_for_aws/venvs/warmroute/bin/python.exe -B backend/tests/check_mutations.py
-
-# R6 data-driven mutation runner (70 isolated scratch mutations outside repo)
-& D:/tools_for_aws/venvs/warmroute/bin/python.exe -B backend/tests/check_r6_mutations.py
+$tools = 'D:\tools_for_aws'
+$py = "$tools\venvs\warmroute\bin\python.exe"
+if (!(Test-Path $py)) { $py = "$tools\venvs\warmroute\Scripts\python.exe" }
+$samRoot = "$tools\sam-cli-1.150.0\PFiles64\Amazon\AWSSAMCLI"
+$env:WARMROUTE_SAM = "$samRoot\bin\sam.cmd"
+$env:SAM_PYTHON = "$samRoot\runtime\python.exe"
+$env:DYNAMODB_LOCAL_DIR = "$tools\dynamodb-local-2026-07-31"
+$env:SAM_CLI_TELEMETRY = '0'
+$env:AWS_EC2_METADATA_DISABLED = 'true'
+& $py -B -m pytest -p no:cacheprovider -q --tb=short --basetemp=D:/tools_for_aws/pytest-tmp backend/tests -s
 ```
 
-The MSYS2 Python venv puts the executable under `bin/python.exe`; standard Windows Python uses `Scripts/python.exe`. Local pinned dependencies are in `backend/requirements.txt`.
+Step 3 at `b18d218` recorded **223 passed in 280.30s**, including 20/20 HTTP claim races with one 200, one 409 and reconciled inventory each. The scripted run finished with 50 delivered and two distinct receipts. SAM build, lint and package isolation passed. Local threaded tests cannot establish production concurrency behavior or native transaction conflicts.
 
-## Local SAM Build & Lint
+## Repository guide
 
-```powershell
-sam build --template-file template.yaml --no-cached
-sam validate --lint --template-file template.yaml
-```
+- `backend/app/` contains the handler and domain code. `backend/tests/` holds the local transaction, HTTP, randomized and mutation checks.
+- `local/` contains the adapter, client and Windows runtime. `scripts/` handles setup, seed, start, stop and replayable demonstrations. `examples/` contains fictional fixtures.
+- [Progress](PROGRESS.md) tracks evidence and decisions. See [Rith's files](Rithvik.md), [R5](docs/R5_REVIEW.md), [R6](docs/R6_REVIEW.md), [local scope](docs/R3_PLAN.md), [deviations](docs/DEVIATIONS.md) and [submission draft](docs/WRITEUP.md).
 
-The build packages `backend/app/` only (10 Python modules) and relies on the Lambda Python 3.12 runtime's `boto3`. Do **not** run `sam deploy` (including `--no-execute-changeset`) without explicit written approval and configured R3 prerequisites.
-
-## Running DynamoDB Local & Seed Scripts Manually
-
-Terminal 1 (start in-memory DynamoDB Local):
-
-```powershell
-$dbDir = 'D:/tools_for_aws/dynamodb-local-2026-07-31'
-java "-Djava.library.path=$dbDir/DynamoDBLocal_lib" -jar "$dbDir/DynamoDBLocal.jar" -inMemory -sharedDb -disableTelemetry -port 8000
-```
-
-Terminal 2 (from repository root):
-
-```powershell
-$python = 'D:/tools_for_aws/venvs/warmroute/bin/python.exe'
-& $python -m scripts.setup_local_db --environment local
-& $python -m scripts.seed_demo --environment local
-```
-
-Both scripts accept loopback endpoints and `warmroute-demo-` table names only (defaults: `http://127.0.0.1:8000`, `warmroute-demo-local`). The fictional seed is atomic; reruns preserve existing stock/progress and reject conflicting fixture identities.
-
-## Authorization & Storage Conventions
-
-- **Authorization:** Public Cognito client with SRP (`ALLOW_USER_SRP_AUTH`, `ALLOW_REFRESH_TOKEN_AUTH`); send the Cognito **access token** in `Authorization`. Lambda verifies `token_use == "access"`, non-empty `sub`, and exactly one recognized group (`coordinator`, `volunteer`, `shelter_manager`) matching the active `USER#<sub>` record (`role` and `shelterIds`), and re-checks the `USER#<sub>` version inside every write transaction.
-- **Storage layout:** Primary records use `pk=<TYPE>#<id>`, `sk=META`. Commitment links live at `pk=REQUEST#<id>`, `sk=ACTIVE#<assignmentId>`. Immutable receipts live at `pk=ASSIGNMENT#<id>`, `sk=RECEIPT#<receiptId>`. Idempotency records use `pk=IDEMP#<actor>#<action>`, `sk=sha256([resource, key])` with 7-day retention checked in code and DynamoDB TTL (`expiresAt`) for cleanup. `BOARD#DEMO` tracks place/bundle/request membership only (never touched on claim/pickup/cancel/reallocate/receive). Write helpers cap records at 32 KiB, affected requests/assignments at 30 each, board snapshots at 80 records, and transactions at 100 actions / 4 MiB.
-- **Event partitions (`sk = <UTC timestamp>#<eventId>`):** `donate` → `EVENT#BUNDLE#<bundleId>`; `create_request`, `change_need` → `EVENT#REQUEST#<requestId>`; `claim`, `pickup`, `cancel`, `reallocate`, `receive` → `EVENT#ASSIGNMENT#<assignmentId>`.
-
-## Planned Deployment (R3) & What Remains UNVERIFIED
-
-When Rith provides AWS prerequisites and written approval, R3 will deploy a dedicated dev stack via SAM (`docs/R3_PLAN.md`), seed real Cognito users from a private uncommitted `*.cognito-users.json` mapping, add the approved Amplify origin to CORS, and run live smoke/race checks.
-
-**UNVERIFIED until R3 / team sign-off:**
-- Live AWS deployment, CloudFormation change set, and `sam delete` teardown
-- Real Cognito SRP sign-in, access-token claim shapes, and API Gateway JWT `client_id` vs `aud` matching
-- Real API Gateway `401`/`403` responses, deployed IAM `dynamodb:LeadingKeys` enforcement, and browser CORS preflight
-- True cloud concurrency isolation and native AWS `TransactionConflict` retry behavior
-- Lambda cold/warm latency and 5-second timeout budget under real AWS networking
-- Physical DynamoDB TTL deletion
-- Amplify frontend integration, browser/mobile UX, and MNSS/RVVK agreement on the provisional API contract
+The demo resets on shutdown and targets small workloads (80 board records, 30 affected assignments or destinations). Browser integration, planner inputs and event eligibility for local-only AWS tooling still need confirmation.
