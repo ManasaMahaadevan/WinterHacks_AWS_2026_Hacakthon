@@ -109,3 +109,48 @@ Automated scan of `docs/PLANNER_TEST_MATRIX.md` IDs against `backend/tests/test_
 | `I07` | NOT RUN | MNSS frontend UI error-handling matrix |
 | `I08` | NOT RUN | Runtime credential/network isolation check for planner process (static AST check `X01` already passes) |
 | `D06` | PASSED | `test_d06_jackets_parallel_to_blankets` — independent ledgers (`blanket=50 available`, `jacket=20 delivered`) |
+
+---
+
+## 8. Phase 4c Final Verification
+
+- **Date (UTC):** `2026-12-19T17:44:50Z`
+- **Tested code commit (`RVVK`):** `de680a97248389c3afed8a334f627dca46b1da68` (later commits are docs only)
+- **Backend reference commit (`warmroute-rith`, read-only):** `073e955add99201b0f17bb20ce572d8f6e13fe5b`
+- **Environment:** macOS, `Python 3.12.16`, `pytest 9.0.2`, DynamoDB Local `Version: 3.3.2` (`-inMemory` port `8000`), `local.local_api` (`http://127.0.0.1:3000`)
+
+### Final Test Results on `de680a97248389c3afed8a334f627dca46b1da68`
+- **Unit suite (`python -B -m pytest -q backend/tests`):** `140 passed, 21 skipped in 1.79s`
+- **Live suite (3 consecutive runs, reset before each):**
+  - Run 1: `21 passed in 34.75s`
+  - Run 2: `21 passed in 34.78s`
+  - Run 3: `21 passed in 33.95s`
+- **Demo script (`../reset_backend.sh && python -B -m scripts.planner_demo`):** `PASS: 50 registered = 50 delivered, replay unchanged, validate_snapshot ok at every step.`
+- **CLI example diffs (`docs/planner_examples/*.json`):** all 8 examples regenerated with exact byte match and expected exit codes (`0`, `2`, `1`).
+
+### Important Clarifications (`C06` and `I01/I02/I03/I05`)
+- **`C06`:** the client-side `check_freshness` flags `STALE_SNAPSHOT`; the backend `409` in this scenario occurred only because the `PATCH` also flagged the linked assignment (`target < allocated + delivered`), so it does not show the removed-destination version gap is closed.
+- **`I01`, `I02`, `I03`, `I05`:** these four IDs share one test function (`test_i01_i02_i03_i05_idempotency_and_retries`), and `I03` is a client-side replay of the same `Idempotency-Key`, not a network fault.
+
+### Scratch Mutation Checks on `de680a97248389c3afed8a334f627dca46b1da68` (9/9 caught)
+- `M1_ignore_shortage`: `exit=1 | 7 failed, 41 passed in 0.11s`
+- `M2_drop_own_old`: `exit=1 | 21 failed, 27 passed in 0.29s`
+- `M3_ignore_delivered_history`: `exit=1 | 6 failed, 42 passed in 0.13s`
+- `M4_freshness_ignore_removed`: `exit=1 | 2 failed, 46 passed in 0.20s`
+- `M5_validator_delivered_equality`: `exit=1 | 5 failed, 47 passed in 0.08s`
+- `P0-1_empty_captured_allowed`: `exit=1 | 1 failed, 31 deselected in 0.03s`
+- `P0-2_revert_outstanding_stop_check`: `exit=1 | 1 failed, 1 passed, 30 deselected in 0.03s`
+- `P1-3_drop_missing_inventory_check`: `exit=1 | 1 failed, 3 passed, 28 deselected in 0.03s`
+- `P1-4_drop_str_check_before_role_enum`: `exit=1 | 4 failed, 5 passed, 23 deselected in 0.06s`
+- Real file hashes unchanged:
+  - `backend/algorithms/models.py`: `c998941ef80e5d3fd1e252a4054e80abc011ce758783d8d8f3ca1130a2684feb`
+  - `backend/algorithms/redistribution.py`: `1b50bcf1e0ee4be307fb2cb2d78ba46c29ad815a5883d048e8f0eaf4b3ddf462`
+
+### Remaining `NOT RUN` Matrix IDs
+- `C09`, `I07` (MNSS browser UI tests)
+- `I04` (transient DynamoDB `503` fault injection)
+- `I08` (runtime credential/network isolation check; static AST check `X01` passes)
+- `D06` (covered by `test_d06_jackets_parallel_to_blankets` — PASSED above)
+- `P01–P08` (P1 optional modules deferred)
+- `M01–M15` standalone runner (`check_planner_mutations.py`) not created; 9 targeted mutations above executed in scratch copies
+- AWS deployment (all results are local DynamoDB Local on macOS)
