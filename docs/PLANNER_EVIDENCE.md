@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-19
 - **Backend reference commit (`warmroute-rith`, read-only):** `073e955add99201b0f17bb20ce572d8f6e13fe5b`
-- **Planner commit (`RVVK`):** *(recorded in follow-up commit below)*
+- **Planner commit (`RVVK`):** `af55db324cf44d6a6683722d87d58beb05005a59`
 - **Environment:** macOS, Python `3.12.16`, pytest `9.0.2`, JDK 17 (`/opt/homebrew/opt/openjdk@17/bin/java`), DynamoDB Local `3.3.2` (`-inMemory` port `8000`), `local.local_api` (`http://127.0.0.1:3000`)
 - **Reset script:** `../reset_backend.sh` (outside both repos) restarts DynamoDB Local `-inMemory`, re-runs `scripts.setup_local_db` and `scripts.seed_demo`, and reuses the running stateless `local.local_api` process (starting it if absent).
 
