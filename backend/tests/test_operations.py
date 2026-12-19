@@ -28,7 +28,8 @@ def invoke(actor, path, body=None, key=None):
         role = "coordinator"
     if actor.startswith("demo-manager-"):
         role = "shelter_manager"
-    context = {"http": {"method": "GET" if path == "/board" else "POST"},
+    method = "PATCH" if path.startswith("/requests/") else "GET" if path == "/board" else "POST"
+    context = {"http": {"method": method},
                "authorizer": {"jwt": {"claims": {"sub": actor, "token_use": "access",
                                                   "cognito:groups": [role]}}}}
     result = handler({"requestContext": context, "rawPath": path, "body": json.dumps(body),

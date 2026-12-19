@@ -19,6 +19,7 @@ INPUTS = {
     "claim": {"requestId", "expectedBundleVersion", "expectedRequestVersion"},
     "pickup": {"expectedVersion"},
     "cancel": {"expectedVersion"},
+    "change_need": {"target", "expectedVersion"},
 }
 
 
@@ -29,7 +30,8 @@ def parse_fields(action, body):
         if field.endswith("Id") and (not auth._required_id(value) or len(value.encode()) > 512):
             raise ValueError
         if field in ("quantity", "target") or field.startswith("expected"):
-            if type(value) is not int or not 1 <= value < 10**38:
+            minimum = 0 if field == "target" and action == "change_need" else 1
+            if type(value) is not int or not minimum <= value < 10**38:
                 raise ValueError
     return body
 

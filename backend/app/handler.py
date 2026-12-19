@@ -4,9 +4,9 @@ import json
 import re
 
 if __package__:
-    from . import api, auth, claims, database, donations
+    from . import api, auth, claims, database, donations, requests
 else:
-    import api, auth, claims, database, donations  # SAM packages backend/app as the Lambda root.
+    import api, auth, claims, database, donations, requests  # SAM packages backend/app as the Lambda root.
 
 
 ROUTES = (
@@ -55,6 +55,8 @@ def write(event, context, action, resource_id):
     store = database.default_store()
 
     def prepare(user):
+        if action == "change_need":
+            return requests.change_need(store, user, resource_id, payload)
         if action == "claim":
             return claims.claim(store, user, resource_id, payload)
         if action in {"pickup", "cancel"}:
@@ -93,7 +95,7 @@ def handler(event, _context):
         except database.Conflict:
             return error_response(409, "conflict", database.Conflict.message)
         except database.Capacity:
-            return error_response(409, "capacity", "Board limit reached. Refresh and contact a coordinator.")
+            return error_response(409, "capacity", "Limit reached. Refresh and contact a coordinator for manual review.")
         except auth.Unauthenticated:
             return error_response(401, "unauthorized", "A valid access token is required.")
         except auth.Forbidden:
