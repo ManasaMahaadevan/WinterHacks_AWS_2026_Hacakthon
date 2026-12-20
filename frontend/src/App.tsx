@@ -1,6 +1,68 @@
-import {NavLink,Outlet,Route,Routes,Navigate} from "react-router-dom"; import {Boxes,ClipboardList,GitBranch,HeartHandshake,LayoutDashboard,Snowflake,Menu,Truck} from "lucide-react"; import {useState} from "react";
-const links=[["/","Overview",LayoutDashboard],["/inventory","Inventory",Boxes],["/assignments","Assignments",ClipboardList],["/redistribution","Redistribution",GitBranch],["/shelters","Shelters",HeartHandshake]] as const;
-function Shell(){const [open,setOpen]=useState(false);return <div className="frame"><aside className={open?"sidebar open":"sidebar"}><a className="brand" href="/"><Snowflake/><span><b>WARMROUTE</b><small>RELIEF NETWORK</small></span></a><p className="eyebrow">WORKSPACE</p><nav>{links.map(([to,label,Icon])=><NavLink end={to==="/"} onClick={()=>setOpen(false)} to={to} key={to}><Icon size={18}/>{label}</NavLink>)}</nav><footer><i/> Local workspace<p>Every blanket. Every mile.<br/>Every life matters.</p></footer></aside><main><header><button className="menu" onClick={()=>setOpen(!open)} aria-label="Toggle navigation"><Menu/></button><span>  Mission Control / Overview</span><label>  LOCAL DEMO</label></header><section className="content"><Outlet/></section></main></div>}
-function Overview(){const metrics=["Available","Reserved","In transit","Delivered"];return <><div className="heading"><div><p className="eyebrow">RELIEF NETWORK / COMMAND CENTRE</p><h1>Good evening, coordinator.</h1><p>A clear view of the work moving warmth through your network.</p></div><span className="tag">  SYSTEM FOUNDATION</span></div><div className="metrics">{metrics.map(x=><article key={x}><span>{x}</span><strong> </strong><small>Awaiting live board data</small></article>)}</div><div className="panels"><article><p className="eyebrow">LIVE OPERATIONS</p><h2>Relief network</h2><div className="network"><span>COLLECTION</span><Truck/><span>VOLUNTEERS</span></div><small>Illustrative only   no live locations or inventory displayed.</small></article><article><p className="eyebrow">COORDINATOR ACTIONS</p><h2>Review queue</h2><div className="empty"><ClipboardList/><b>No live queue connected</b><small>Review items appear after API integration.</small></div></article></div><aside className="notice">This foundation intentionally displays no fabricated stock, routes, shelters or assignments. Operational values will come from the backend API.</aside></>}
-function Placeholder({title}:{title:string}){return <article className="placeholder"><p className="eyebrow">FOUNDATION PHASE</p><h1>{title}</h1><p>This workspace is scaffolded. Functional workflows will be implemented against the approved API contract in the next phase.</p><small>IMPLEMENTATION PENDING</small></article>}
-export default function App(){return <Routes><Route element={<Shell/>}><Route index element={<Overview/>}/>{["inventory","assignments","redistribution","shelters"].map(x=><Route key={x} path={x} element={<Placeholder title={x[0].toUpperCase()+x.slice(1)}/>}/>)}<Route path="*" element={<Navigate to="/" replace/>}/></Route></Routes>}
+import { Suspense, lazy } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+import { MissionControlShell } from "./components/layout/MissionControlShell.tsx";
+import { OverviewPage } from "./features/coordinator/OverviewPage.tsx";
+import { InventoryPage } from "./features/inventory/InventoryPage.tsx";
+import { AssignmentsPage } from "./features/assignments/AssignmentsPage.tsx";
+import { RedistributionPage } from "./features/planner/RedistributionPage.tsx";
+import { SheltersPage } from "./features/shelters/SheltersPage.tsx";
+import { DemoEvidencePage } from "./features/demo/DemoEvidencePage.tsx";
+
+// Strictly lazy-loaded so /app/* Mission Control never downloads Three.js / R3F / GSAP.
+const LandingPage = lazy(() => import("./experience/LandingPage.tsx"));
+
+function StoryLoadingFallback() {
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        background: "#07111F",
+        color: "#F1F5F9",
+        padding: 24,
+        textAlign: "center",
+      }}
+    >
+      <div>
+        <p className="wr-eyebrow" style={{ color: "var(--wr-ice-cyan)" }}>
+          WARMROUTE
+        </p>
+        <p style={{ marginTop: 8, color: "var(--wr-muted)" }}>
+          Preparing miniature winter world...
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={
+          <Suspense fallback={<StoryLoadingFallback />}>
+            <LandingPage />
+          </Suspense>
+        }
+      />
+
+      <Route path="/app" element={<MissionControlShell />}>
+        <Route index element={<OverviewPage />} />
+        <Route path="inventory" element={<InventoryPage />} />
+        <Route path="assignments" element={<AssignmentsPage />} />
+        <Route path="redistribution" element={<RedistributionPage />} />
+        <Route path="shelters" element={<SheltersPage />} />
+        <Route path="demo" element={<DemoEvidencePage />} />
+      </Route>
+
+      {/* Legacy M2 route redirects into /app */}
+      <Route path="/inventory" element={<Navigate to="/app/inventory" replace />} />
+      <Route path="/assignments" element={<Navigate to="/app/assignments" replace />} />
+      <Route path="/redistribution" element={<Navigate to="/app/redistribution" replace />} />
+      <Route path="/shelters" element={<Navigate to="/app/shelters" replace />} />
+      <Route path="*" element={<Navigate to="/app" replace />} />
+    </Routes>
+  );
+}
